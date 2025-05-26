@@ -1,0 +1,95 @@
+from sqlalchemy.orm import Session
+from typing import List, Optional
+from datetime import datetime
+
+from . import models, schemas
+
+# User CRUD operations
+def get_user(db: Session, user_id: int):
+    return db.query(models.User).filter(models.User.id == user_id).first()
+
+def get_user_by_number(db: Session, whatsapp_number: int):
+    return db.query(models.User).filter(models.User.whatsapp_number == whatsapp_number).first()
+
+def get_users(db: Session, skip: int = 0, limit: int = 100):
+    return db.query(models.User).offset(skip).limit(limit).all() # need change
+
+def create_user(db: Session, user: schemas.UserCreate):
+    fake_hashed_password = user.password + "_notreallyhashed"
+    db_user = models.User(whatsapp_number=user.whatsapp_number, full_name=user.full_name, role=user.role, hashed_password=fake_hashed_password)
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
+    return db_user
+
+def create_user_with_hashed_password(db: Session, user: schemas.UserCreate, hashed_password: str):
+    db_user = models.User(whatsapp_number=user.whatsapp_number, full_name=user.full_name, role=user.role,owner_whatsapp_number=user.owner_whatsapp_number, hashed_password=hashed_password)
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
+    return db_user
+
+# WhatsApp Session CRUD operations
+def get_whatsapp_session(db: Session, session_id: int):
+    return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.id == session_id).first()
+
+def get_whatsapp_sessions(db: Session, skip: int = 0, limit: int = 100):
+    return db.query(models.WhatsAppSession).offset(skip).limit(limit).all()
+
+def get_user_whatsapp_sessions(db: Session, user_id: int):
+    return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.user_id == user_id).all()
+
+def create_whatsapp_session(db: Session, user_id: int, name: str):
+    db_session = models.WhatsAppSession(
+        user_id=user_id,
+        name=name,
+        last_connected=datetime.now(),
+        is_active=False
+    )
+    db.add(db_session)
+    db.commit()
+    db.refresh(db_session)
+    return db_session
+
+def update_whatsapp_session(db: Session, session_id: int,is_active=True):
+    db_session = get_whatsapp_session(db, session_id=session_id)
+    if db_session:
+        db_session.is_active = is_active
+        db_session.last_connected = datetime.now()
+        db.commit()
+        db.refresh(db_session)
+    return db_session
+
+# Contact CRUD operations
+def get_contact(db: Session, contact_id: int):
+    return db.query(models.Contact).filter(models.Contact.id == contact_id).first()
+
+def get_contacts(db: Session, skip: int = 0, limit: int = 100):
+    return db.query(models.Contact).offset(skip).limit(limit).all()
+
+def get_user_contacts(db: Session, user_id: int):
+    return db.query(models.Contact).filter(models.Contact.user_id == user_id).all()
+
+def get_session_contacts(db: Session, session_id: int):
+    return db.query(models.Contact).filter(models.Contact.session_id == session_id).all()
+
+def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
+    db_contact = models.Contact(
+        user_id=user_id,
+        session_id=contact.session_id,
+        name=contact.name,
+        phone_number=contact.phone_number,
+        whatsapp_id=contact.whatsapp_id,
+        notes=contact.notes
+    )
+    db.add(db_contact)
+    db.commit()
+    db.refresh(db_contact)
+    return db_contact
+
+def delete_contact(db: Session, contact_id: int):
+    db_contact = get_contact(db, contact_id=contact_id)
+    if db_contact:
+        db.delete(db_contact)
+        db.commit()
+    return db_contact
