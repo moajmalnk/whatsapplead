@@ -59,10 +59,10 @@ export default function Header({ title }: HeaderProps) {
         </Button>
         <div className="hidden items-center gap-2 sm:flex">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#25D366]/10 text-sm font-semibold uppercase text-[#25D366]">
-            {user?.email?.charAt(0) || 'U'}
+            {user?.full_name?.charAt(0) || 'U'}
           </div>
           <div className="hidden text-sm sm:block">
-            <div className="font-medium">{user?.email?.split('@')[0]}</div>
+            <div className="font-medium">{user?.full_name?.split('@')[0]}</div>
             <div className="text-xs text-gray-500 capitalize">{user?.role}</div>
           </div>
         </div>

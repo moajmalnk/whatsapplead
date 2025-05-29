@@ -103,7 +103,7 @@ export default function SettingsPage() {
                     <Label htmlFor="email">Email</Label>
                     <Input
                       id="email"
-                      value={user?.email || ''}
+                      value={user?.full_name || ''}
                       disabled
                     />
                     <p className="text-sm text-gray-500">

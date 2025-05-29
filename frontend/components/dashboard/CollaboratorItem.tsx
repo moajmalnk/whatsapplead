@@ -27,7 +27,7 @@ export default function CollaboratorItem({
   isOwner = false,
 }: CollaboratorItemProps) {
   const availableSessions = sessions.filter(
-    (session) => !session.collaborator_id || session.collaborator_id === collaborator.id
+    (session) => !session.name || session.name === collaborator.id
   );
 
   return (
@@ -63,7 +63,7 @@ export default function CollaboratorItem({
                   <SelectItem value="">Unassign</SelectItem>
                 )}
                 {availableSessions.map((session) => (
-                  <SelectItem key={session.id} value={session.id}>
+                  <SelectItem key={session.id} value={session.name}>
                     {session.name}
                   </SelectItem>
                 ))}

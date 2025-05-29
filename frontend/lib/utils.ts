@@ -43,7 +43,8 @@ export type Message = {
 export type ChatSession = {
   conversation_id: number;
   name: string;
-  description: string;
+  unread_count: number;
+  last_message_time: string;
   messages: Message[];
 };
 
