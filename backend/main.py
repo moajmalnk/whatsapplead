@@ -9,11 +9,12 @@ import time
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 
-from .database import get_db, engine
-from . import models, schemas, crud, auth
+from database import get_db, engine
+import models, schemas, crud, auth
 
-from .engine.utils import launch_whatsapp_qr,get_qr_image_base64
-from .engine.config import SESSION_DIR
+from engine.utils import launch_whatsapp_qr,get_qr_image_base64
+from engine.config import SESSION_DIR
+from engine.scraper import WhatsAppScraper
 
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
@@ -29,11 +30,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-COOKIES_DIR = os.path.join(os.getcwd(), "qr_cookies")
-os.makedirs(COOKIES_DIR, exist_ok=True)
-
-def get_cookie_path(session_name: str) -> str:
-    return os.path.join(COOKIES_DIR, f"{session_name}_cookies.pkl")
 
 def save_cookies(driver, filepath: str):
     with open(filepath, "wb") as f:
@@ -54,7 +50,7 @@ def launch_whatsapp_with_session(session_name: str, wait_for_qr: bool = False):
     driver = webdriver.Chrome(options=options)
 
     driver.get("https://web.whatsapp.com")
-    cookie_file = get_cookie_path(session_name)
+    cookie_file = ""
 
     if os.path.exists(cookie_file) and not wait_for_qr:
         print(f"Loading cookies for session: {session_name}")
@@ -140,27 +136,33 @@ def get_whatsapp_qrcode(session_id:int,db: Session = Depends(get_db)):
         return {"status":False}
     
 @app.get("/sessions/{session_id}/connect",response_model=List[schemas.Conversation])
-def get_whatsapp_chat(session_id:int):
-    return [
-    {
-      "conversation_id": 1,
-      "name": 'ashiq',
-      "description": 'just a dummy description',
-      "messages": [
-        { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
-        { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
-      ]
-    },
-    {
-      "conversation_id": 2,
-      "name": 'asna',
-      "description": 'just a dummy description',
-      "messages": [
-        { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
-        { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
-      ]
-    }
-  ]
+async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
+    db_session = crud.get_whatsapp_session(db,session_id=session_id) 
+
+    scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/{db_session.id}_{db_session.name}")
+    await scraper.setup_browser()
+    chats = await scraper.scrape_all_chats(limit_hours=6)
+    return chats
+#     return [
+#     {
+#       "conversation_id": 1,
+#       "name": 'ashiq',
+#       "description": 'just a dummy description',
+#       "messages": [
+#         { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
+#         { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
+#       ]
+#     },
+#     {
+#       "conversation_id": 2,
+#       "name": 'asna',
+#       "description": 'just a dummy description',
+#       "messages": [
+#         { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
+#         { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
+#       ]
+#     }
+#   ]
     
 # Contact endpoints
 @app.post("/contacts/", response_model=schemas.Contact)

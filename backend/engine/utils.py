@@ -1,16 +1,16 @@
 import base64
 
 from playwright.sync_api import sync_playwright
-from backend.engine.config import SESSION_DIR
+from engine.config import SESSION_DIR
 
-from backend.database import SessionLocal
-from backend.crud import update_whatsapp_session
+from database import SessionLocal
+from crud import update_whatsapp_session
 
 def launch_whatsapp_qr(session_name: str, session_id: int):
     with sync_playwright() as p:
         browser = p.firefox.launch_persistent_context(
             user_data_dir=f"{SESSION_DIR}/{session_name}",
-            headless=False  
+            headless=True  
         )
         page = browser.pages[0] if browser.pages else browser.new_page()
         page.goto("https://web.whatsapp.com")

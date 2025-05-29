@@ -78,6 +78,6 @@ class Message(BaseModel):
 class Conversation(BaseModel):
     conversation_id: int
     name: str
-    description: str
-    messages: List[Message]
-
+    unread_count : int
+    last_message_time : str
+    messages: Optional[List[Message]]

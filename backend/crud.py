@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
 
-from . import models, schemas
+import models, schemas
 
 # User CRUD operations
 def get_user(db: Session, user_id: int):

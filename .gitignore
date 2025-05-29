@@ -3,9 +3,10 @@
 sessions
 qr_cookies
 test/
-app.db
 prompt
 /del_engine/
+/.db/
+
 
 
 # dependencies
