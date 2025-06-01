@@ -34,10 +34,13 @@ export type Collaborator = {
 };
 
 export type Message = {
-  id: number;
-  sender: 'user' | 'other';
-  text: string;
+  sender: string;
+  message: string;
   timestamp: string;
+  message_type: string
+  is_outgoing: boolean
+  is_disappearing: boolean
+  is_forwarded: boolean
 };
 
 export type ChatSession = {
@@ -46,6 +49,15 @@ export type ChatSession = {
   unread_count: number;
   last_message_time: string;
   messages: Message[];
+};
+
+export type Contact = {
+  user: string;
+  session:string;
+  whatsapp_id: string;
+  name: string;
+  phone_number: string;
+  message_time: string
 };
 
 export function parseJwt(token: string): User | null {

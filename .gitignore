@@ -6,7 +6,8 @@ test/
 prompt
 /del_engine/
 /.db/
-
+__pycache__
+app.db
 
 
 # dependencies

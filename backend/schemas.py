@@ -38,20 +38,30 @@ class WhatsAppSession(WhatsAppSessionBase):
 
 # Contact schemas
 class ContactBase(BaseModel):
+    chat: str
+    phone: str
     name: str
-    phone_number: str
-    whatsapp_id: Optional[str] = None
-    notes: Optional[str] = None
+    message_time: Optional[str] = None
 
 class ContactCreate(ContactBase):
-    session_id: int
+    agent: str
+    session: str
 
-class Contact(ContactBase):
+class ContactOld(ContactBase):
     id: int
-    user_id: int
-    session_id: int
-    created_at: datetime
-    updated_at: Optional[datetime] = None
+    agent: str
+    session: str
+
+    class Config:
+        from_attributes = True
+
+class Contact(BaseModel):
+    user: str
+    session: str
+    name: str
+    phone_number: str
+    whatsapp_id: str
+    message_time: str
 
     class Config:
         from_attributes = True
@@ -70,10 +80,13 @@ class QRCodeResponse(BaseModel):
     qr_code: str
 
 class Message(BaseModel):
-    id: int
     sender: str
-    text: str
+    message: str
     timestamp: str
+    message_type: str
+    is_outgoing: bool
+    is_disappearing: bool
+    is_forwarded: bool
 
 class Conversation(BaseModel):
     conversation_id: int

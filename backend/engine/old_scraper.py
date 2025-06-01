@@ -1,359 +1,228 @@
-#!/usr/bin/env python3
-"""
-WhatsApp Web Chat Scraper using Playwright
-Scrapes chat messages from WhatsApp Web every 6 hours
-"""
-
-import time
-import json
-import csv
-from datetime import datetime, timedelta
-from playwright.sync_api import sync_playwright
-import schedule
-import logging
-import os
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('whatsapp_scraper.log'),
-        logging.StreamHandler()
-    ]
-)
-
-_SELECTORS = {
-    'qrCode': "canvas[aria-label=\"Scan me!\"]",
-    'qrCodePlain': "div[data-ref]",
-    'QRReloader': 'div[data-ref] > span > button',
-    'mainPage': ".two",
-    'chatList': '[data-testid="chat-list"]',
-    'messageInput': '[data-testid="compose-text-input"]',
-}
+import asyncio
+import datetime
+from playwright.async_api import async_playwright, TimeoutError
 
 class WhatsAppScraper:
-    def __init__(self, headless=False, session_dir="sessions"):
-        self.browser = None
-        self.page = None
+    """A class to scrape WhatsApp Web messages using Playwright's async API."""
+    
+    def __init__(self, headless=False):
+        """Initialize the WhatsApp scraper.
+        
+        Args:
+            headless (bool): Whether to run the browser in headless mode.
+        """
         self.headless = headless
-        self.session_dir = session_dir
-        self.playwright = None
-        self.setup_browser()
+        self.browser = None
+        self.context = None
+        self.page = None
+    
+    async def __aenter__(self):
+        """Set up the browser when entering the context manager."""
+        await self.start()
+        return self
+    
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Close the browser when exiting the context manager."""
+        await self.close()
+    
+    async def start(self):
+        """Start the browser and navigate to WhatsApp Web."""
+        playwright = await async_playwright().start()
+        self.browser = await playwright.chromium.launch(headless=self.headless)
+        self.context = await self.browser.new_context()
+        self.page = await self.context.new_page()
         
-    def setup_browser(self):
-        """Setup Playwright Firefox browser with persistent context"""
+        # Navigate to WhatsApp Web
+        await self.page.goto("https://web.whatsapp.com/")
+        print("Please scan the QR code to log in to WhatsApp Web...")
+        
+        # Wait for the main interface to load after QR code scan
         try:
-            self.playwright = sync_playwright().start()
-            
-            # Launch persistent context to maintain session
-            self.browser = self.playwright.firefox.launch_persistent_context(
-                user_data_dir=self.session_dir,
-                headless=self.headless,
-                viewport={'width': 1280, 'height': 720}
-            )
-            
-            # Get existing page or create new one
-            self.page = self.browser.pages[0] if self.browser.pages else self.browser.new_page()
-            
-            logging.info("Browser setup completed")
-            
-        except Exception as e:
-            logging.error(f"Failed to setup browser: {e}")
+            await self.page.wait_for_selector("[aria-label='Chat list']", timeout=120000)
+            print("Successfully logged in to WhatsApp Web!")
+        except TimeoutError:
+            print("Login timeout: Please scan the QR code within 2 minutes")
             raise
+    
+    async def close(self):
+        """Close the browser and clean up resources."""
+        if self.browser:
+            await self.browser.close()
+            self.browser = None
+            self.context = None
+            self.page = None
+    
+    async def get_first_five_chats(self):
+        """Get the first 5 available chats.
         
-    def login_to_whatsapp(self):
-        """Navigate to WhatsApp Web and handle login"""
-        try:
-            self.page.goto("https://web.whatsapp.com")
-            logging.info("Navigated to WhatsApp Web")
-            
-            # Wait for either QR code or chat list to load
-            try:
-                # Check if already logged in (chat list visible)
-                self.page.wait_for_selector("[aria-label='Chat list']", timeout=10000)
-                logging.info("Already logged in to WhatsApp Web")
-                return True
-            except:
-                # Need to scan QR code
-                logging.info("Please scan the QR code to login...")
-                self.page.wait_for_selector("[aria-label='Chat list']", timeout=60000)
-                logging.info("Successfully logged in to WhatsApp Web")
-                return True
-                
-        except Exception as e:
-            logging.error(f"Failed to login to WhatsApp Web: {e}")
-            return False
-            
-    def get_chat_list(self):
-        """Get list of all chats from the sidebar"""
+        Returns:
+            list: A list of chat names that were successfully processed.
+        """
+        processed_chats = []
         try:
             # Wait for chat list to load
-            self.page.wait_for_selector("[aria-label='Chat list']", timeout=10000)
+            await self.page.wait_for_selector('[aria-label="cell-frame-title"]', timeout=10000)
+            await asyncio.sleep(2)  # Give time for all chats to load
             
             # Get all chat elements
-            chat_elements = self.page.query_selector_all("[aria-label='Chat list'] [role='listitem']")
+            chat_elements = await self.page.query_selector_all('[aria-label="cell-frame-title"]')
             
-            chats = []
-            for i, chat_element in enumerate(chat_elements):
+            # Process first 5 chats
+            for i, chat_element in enumerate(chat_elements[:5]):
                 try:
-                    # Extract chat name
-                    name_element = chat_element.query_selector("span[title]")
-                    if not name_element:
-                        continue
-                    chat_name = name_element.get_attribute("title")
+                    # Get chat name
+                    chat_name = await chat_element.text_content()
+                    print(f"\nProcessing chat {i+1}: {chat_name}")
                     
-                    # Extract last message time
-                    time_element = chat_element.query_selector("._ak8i")
-                    last_message_time = time_element.inner_text() if time_element else ""
+                    # Click on the chat
+                    await chat_element.click()
+                    await asyncio.sleep(2)  # Wait for chat to load
                     
-                    # Extract unread count if exists
-                    unread_count = 0
-                    try:
-                        unread_element = chat_element.query_selector("span[aria-label*='unread message']")
-                        if unread_element:
-                            unread_text = unread_element.get_attribute("aria-label")
-                            unread_count = int(unread_text.split()[0].replace(',', ''))
-                    except (ValueError, AttributeError):
-                        pass
+                    # Get messages
+                    messages = await self.get_messages_from_last_hours(hours=6)
                     
-                    chats.append({
-                        'name': chat_name,
-                        'last_message_time': last_message_time,
-                        'unread_count': unread_count,
-                        'index': i
-                    })
+                    # Display messages
+                    print(f"Found {len(messages)} messages from the last 6 hours:")
+                    for j, msg in enumerate(messages, 1):
+                        direction = "Sent" if msg["is_outgoing"] else "Received"
+                        print(f"{j}. [{msg['time_str']}] {direction}: {msg['text']}")
+                    
+                    processed_chats.append(chat_name)
                     
                 except Exception as e:
-                    logging.debug(f"Error processing chat element: {e}")
+                    print(f"Error processing chat {chat_name}: {e}")
                     continue
-                    
-            logging.info(f"Found {len(chats)} chats")
-            return chats
             
         except Exception as e:
-            logging.error(f"Failed to load chat list: {e}")
-            return []
-            
-    def scrape_chat_messages(self, chat_name, limit_hours=6):
-        """Scrape messages from a specific chat within the last N hours"""
-        messages = []
-        cutoff_time = datetime.now() - timedelta(hours=limit_hours)
+            print(f"Error getting chats: {e}")
         
+        return processed_chats
+    
+    async def get_messages_from_last_hours(self, hours=6):
+        """Get messages from the last specified hours.
+        
+        Args:
+            hours (int): Number of hours to look back for messages.
+            
+        Returns:
+            list: A list of dictionaries containing message data.
+        """
+        messages = []
         try:
-            # Wait for messages to load
-            self.page.wait_for_selector("[data-testid='conversation-panel-messages']", timeout=10000)
+            # Calculate the cutoff time
+            cutoff_time = datetime.datetime.now() - datetime.timedelta(hours=hours)
             
-            # Scroll to load more messages
-            self.scroll_to_load_messages()
+            # Wait for messages container
+            await self.page.wait_for_selector('[data-testid="conversation-panel-body"]', timeout=5000)
             
-            # Get all message elements
-            message_elements = self.page.query_selector_all("[data-testid='msg-container']")
+            # Scroll up to load more messages
+            chat_container = await self.page.query_selector('[data-testid="conversation-panel-body"]')
+            if chat_container:
+                for _ in range(10):
+                    await chat_container.evaluate('element => { element.scrollTop = element.scrollTop - 1000; }')
+                    await asyncio.sleep(0.5)
+            
+            # Extract messages
+            message_elements = await self.page.query_selector_all('[data-testid="msg-container"]')
             
             for msg_element in message_elements:
                 try:
-                    # Extract message text
-                    text_element = msg_element.query_selector("span.selectable-text")
+                    # Get message text
+                    text_element = await msg_element.query_selector('.selectable-text')
                     if not text_element:
                         continue
-                    message_text = text_element.inner_text()
                     
-                    # Extract timestamp
-                    time_element = msg_element.query_selector("[data-testid='msg-meta'] span")
-                    timestamp = time_element.inner_text() if time_element else ""
+                    text = await text_element.text_content()
                     
-                    # Extract sender (for group chats)
-                    sender = "You"
-                    try:
-                        sender_element = msg_element.query_selector("[data-testid='msg-meta'] span[color]")
-                        if sender_element:
-                            sender = sender_element.inner_text()
-                    except:
-                        # Check if it's an outgoing message
-                        if msg_element.query_selector("[data-testid='msg-dblcheck']"):
-                            sender = "You"
-                    
-                    # Check if message is within time limit
-                    message_time = self.parse_message_time(timestamp)
-                    if message_time and message_time >= cutoff_time:
-                        messages.append({
-                            'chat_name': chat_name,
-                            'sender': sender,
-                            'message': message_text,
-                            'timestamp': timestamp,
-                            'scraped_at': datetime.now().isoformat()
-                        })
-                    
-                except Exception as e:
-                    logging.debug(f"Error processing message element: {e}")
-                    continue
-                    
-            logging.info(f"Scraped {len(messages)} messages from {chat_name}")
-            return messages
-            
-        except Exception as e:
-            logging.error(f"Failed to load messages for chat: {chat_name} - {e}")
-            return []
-            
-    def scroll_to_load_messages(self):
-        """Scroll up to load more messages"""
-        try:
-            message_container = self.page.query_selector("[data-testid='conversation-panel-messages']")
-            if message_container:
-                # Scroll up multiple times to load more messages
-                for _ in range(5):
-                    self.page.evaluate("arguments[0].scrollTop = 0", message_container)
-                    time.sleep(1)
-                    
-        except Exception as e:
-            logging.debug(f"Error scrolling messages: {e}")
-            
-    def parse_message_time(self, timestamp_str):
-        """Parse WhatsApp timestamp to datetime object"""
-        try:
-            # Handle different timestamp formats
-            now = datetime.now()
-            
-            if ":" in timestamp_str:
-                # Format: "5:05 pm" or "17:05"
-                if "am" in timestamp_str.lower() or "pm" in timestamp_str.lower():
-                    time_obj = datetime.strptime(timestamp_str, "%I:%M %p")
-                else:
-                    time_obj = datetime.strptime(timestamp_str, "%H:%M")
-                
-                # Assume it's today
-                return now.replace(hour=time_obj.hour, minute=time_obj.minute, second=0, microsecond=0)
-                
-            elif "yesterday" in timestamp_str.lower():
-                return now - timedelta(days=1)
-                
-            else:
-                # Try to parse date formats
-                for fmt in ["%d/%m/%Y", "%m/%d/%Y", "%Y-%m-%d"]:
-                    try:
-                        return datetime.strptime(timestamp_str, fmt)
-                    except ValueError:
+                    # Get timestamp
+                    time_element = await msg_element.query_selector('[data-testid="msg-meta"]')
+                    if not time_element:
                         continue
-                        
-        except ValueError:
-            pass
+                    
+                    time_str = await time_element.text_content()
+                    
+                    # Check if it's an outgoing or incoming message
+                    is_outgoing = await msg_element.evaluate('el => el.getAttribute("data-testid").includes("out")')
+                    
+                    # Try to parse the timestamp
+                    msg_time = self._parse_timestamp(time_str)
+                    
+                    # Only include messages after the cutoff time
+                    if msg_time and msg_time >= cutoff_time:
+                        messages.append({
+                            "text": text,
+                            "timestamp": msg_time,
+                            "time_str": time_str,
+                            "is_outgoing": is_outgoing
+                        })
+                except Exception as e:
+                    print(f"Error extracting message: {e}")
+                    continue
             
-        return None
-        
-    def click_chat(self, chat_index):
-        """Click on a chat to open it"""
-        try:
-            chat_elements = self.page.query_selector_all("[aria-label='Chat list'] [role='listitem']")
-            if chat_index < len(chat_elements):
-                chat_elements[chat_index].click()
-                self.page.wait_for_timeout(2000)  # Wait for chat to load
-                return True
-            return False
         except Exception as e:
-            logging.error(f"Failed to click chat: {e}")
-            return False
-            
-    def save_messages_to_json(self, messages, filename=None):
-        """Save messages to JSON file"""
-        if not filename:
-            filename = f"whatsapp_messages_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-            
-        with open(filename, 'w', encoding='utf-8') as f:
-            json.dump(messages, f, ensure_ascii=False, indent=2)
-            
-        logging.info(f"Saved {len(messages)} messages to {filename}")
+            print(f"Error getting messages: {e}")
         
-    def save_messages_to_csv(self, messages, filename=None):
-        """Save messages to CSV file"""
-        if not messages:
-            return
-            
-        if not filename:
-            filename = f"whatsapp_messages_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-            
-        with open(filename, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.DictWriter(f, fieldnames=messages[0].keys())
-            writer.writeheader()
-            writer.writerows(messages)
-            
-        logging.info(f"Saved {len(messages)} messages to {filename}")
-        
-    def scrape_all_chats(self, limit_hours=6, max_chats=None):
-        """Scrape messages from all chats"""
-        if not self.login_to_whatsapp():
-            return []
-            
-        chats = self.get_chat_list()
-        all_messages = []
-        
-        # Limit number of chats if specified
-        if max_chats:
-            chats = chats[:max_chats]
-            
-        for i, chat in enumerate(chats):
-            logging.info(f"Scraping chat {i+1}/{len(chats)}: {chat['name']}")
-            
-            if self.click_chat(chat['index']):
-                messages = self.scrape_chat_messages(chat['name'], limit_hours)
-                all_messages.extend(messages)
-                
-            self.page.wait_for_timeout(2000)  # Rate limiting
-            
-        return all_messages
-        
-    def run_scraping_job(self):
-        """Main scraping job to be run every 6 hours"""
-        logging.info("Starting WhatsApp scraping job...")
-        
-        try:
-            messages = self.scrape_all_chats(limit_hours=6)
-            
-            if messages:
-                # Save to both JSON and CSV
-                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                self.save_messages_to_json(messages, f"whatsapp_messages_{timestamp}.json")
-                self.save_messages_to_csv(messages, f"whatsapp_messages_{timestamp}.csv")
-                
-                logging.info(f"Scraping job completed. Total messages: {len(messages)}")
-            else:
-                logging.info("No new messages found in the last 6 hours")
-                
-        except Exception as e:
-            logging.error(f"Error during scraping job: {e}")
-            
-    def close(self):
-        """Close the browser"""
-        try:
-            if self.browser:
-                self.browser.close()
-            if self.playwright:
-                self.playwright.stop()
-        except Exception as e:
-            logging.error(f"Error closing browser: {e}")
-            
-def main():
-    """Main function to run the scraper"""
-    scraper = WhatsAppScraper(headless=False, session_dir="./whatsapp_session")
+        return messages
     
-    try:
-        # Run immediately on start
-        scraper.run_scraping_job()
+    def _parse_timestamp(self, time_str):
+        """Parse a timestamp string from WhatsApp.
         
-        # Schedule to run every 6 hours
-        schedule.every(6).hours.do(scraper.run_scraping_job)
-        
-        logging.info("Scheduler started. Press Ctrl+C to stop.")
-        
-        while True:
-            schedule.run_pending()
-            time.sleep(60)  # Check every minute
+        Args:
+            time_str (str): The timestamp string to parse.
             
-    except KeyboardInterrupt:
-        logging.info("Scraper stopped by user")
-    except Exception as e:
-        logging.error(f"Unexpected error: {e}")
-    finally:
-        scraper.close()
+        Returns:
+            datetime.datetime: The parsed timestamp, or None if parsing failed.
+        """
+        try:
+            now = datetime.datetime.now()
+            
+            # Handle "today" timestamps (e.g., "2:30 PM")
+            if ":" in time_str and ("AM" in time_str or "PM" in time_str):
+                # Extract hours and minutes
+                time_parts = time_str.replace("AM", "").replace("PM", "").strip().split(":")
+                hour = int(time_parts[0])
+                minute = int(time_parts[1])
+                
+                # Adjust for PM
+                if "PM" in time_str and hour < 12:
+                    hour += 12
+                elif "AM" in time_str and hour == 12:
+                    hour = 0
+                
+                # Create a datetime object for today with the specified time
+                return now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            
+            # Handle "yesterday" timestamps
+            if "yesterday" in time_str.lower():
+                yesterday = now - datetime.timedelta(days=1)
+                if ":" in time_str:  # If time is included
+                    time_parts = time_str.split()[1].replace("AM", "").replace("PM", "").strip().split(":")
+                    hour = int(time_parts[0])
+                    minute = int(time_parts[1])
+                    if "PM" in time_str and hour < 12:
+                        hour += 12
+                    elif "AM" in time_str and hour == 12:
+                        hour = 0
+                    return yesterday.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                return yesterday.replace(hour=12, minute=0, second=0, microsecond=0)
+            
+            return now
+        except Exception as e:
+            print(f"Error parsing timestamp '{time_str}': {e}")
+            return None
+
+async def main():
+    """Example usage of the WhatsAppScraper class."""
+    async with WhatsAppScraper(headless=False) as scraper:
+        # Wait for user to scan QR code and log in
+        print("Waiting for login...")
+        await asyncio.sleep(5)  # Give some time after login
+        
+        # Process first 5 chats
+        processed_chats = await scraper.get_first_five_chats()
+        print(f"\nSuccessfully processed {len(processed_chats)} chats:")
+        for i, chat in enumerate(processed_chats, 1):
+            print(f"{i}. {chat}")
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

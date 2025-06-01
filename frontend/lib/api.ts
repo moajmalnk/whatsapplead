@@ -1,4 +1,4 @@
-import { Session, Collaborator, Message, ChatSession } from './utils';
+import { Session, Collaborator, Contact, ChatSession } from './utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -250,4 +250,20 @@ export async function disconnectSession(sessionId: number, token: string): Promi
   if (!response.ok) {
     throw new Error('Failed to disconnect session');
   }
+}
+
+export async function getContacts(token: string): Promise<[Contact]> {
+  const response = await fetch(`${API_URL}/contacts`, {
+    method: 'GET',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to get contacts');
+  }
+  const data = await response.json();
+  console.log('Fetched contacts:', data); 
+  return data;
 }

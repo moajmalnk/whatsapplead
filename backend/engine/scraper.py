@@ -87,7 +87,7 @@ class WhatsAppScraper:
                 chat_elements = await self.page.query_selector_all("[data-testid='chat-list'] [role='listitem']")
             
             chats = []
-            for i, chat_element in enumerate(chat_elements):
+            for i, chat_element in enumerate(chat_elements[:6]):
                 try:
                     # Check if element is visible
                     if not await chat_element.is_visible():
@@ -161,65 +161,241 @@ class WhatsAppScraper:
             logging.error(f"Failed to load chat list: {e}")
             return []
             
+    
     async def scrape_chat_messages(self, chat_name, limit_hours=6):
-        """Scrape messages from a specific chat within the last N hours"""
+        """Scrape messages from a specific chat within the last N hours with comprehensive information extraction"""
         messages = []
         cutoff_time = datetime.now() - timedelta(hours=limit_hours)
-        
+
         try:
-            # Wait for messages to load
-            await self.page.wait_for_selector("[data-testid='conversation-panel-messages']", timeout=10000)
-            
-            # Scroll to load more messages
-            await self.scroll_to_load_messages()
-            
-            # Get all message elements
-            message_elements = await self.page.query_selector_all("[data-testid='msg-container']")
-            
+            # Wait until messages are rendered
+            await self.page.wait_for_selector("[role='row']", timeout=10000)
+
+            # Query all message rows
+            message_elements = await self.page.query_selector_all("[role='row']")
+
             for msg_element in message_elements:
                 try:
-                    # Extract message text
-                    text_element = await msg_element.query_selector("span.selectable-text")
-                    if not text_element:
-                        continue
-                    message_text = await text_element.inner_text()
-                    
-                    # Extract timestamp
-                    time_element = await msg_element.query_selector("[data-testid='msg-meta'] span")
-                    timestamp = await time_element.inner_text() if time_element else ""
-                    
-                    # Extract sender (for group chats)
-                    sender = "You"
+                    message_data = {
+                        'chat_name': chat_name,
+                        'sender': 'You',
+                        'message': '',
+                        'timestamp': '',
+                        'message_type': 'chat',
+                        'is_outgoing': False,
+                        'is_disappearing': False,
+                        'is_forwarded': False,
+                        'read_status': 'unknown',
+                        'reply_to': None,
+                        'media_info': {},
+                        'contact_info': {},
+                        'voice_duration': None,
+                        'scraped_at': datetime.now().isoformat()
+                    }
+
+                    # 1. Determine message direction (incoming/outgoing)
+                    is_outgoing = await msg_element.query_selector(".message-out") is not None
+                    message_data['is_outgoing'] = is_outgoing
+
+                    # 2. Check for disappearing message
+                    disappearing_element = await msg_element.query_selector("[aria-label*='disappearing message']")
+                    message_data['is_disappearing'] = disappearing_element is not None
+
+                    # 3. Check for forwarded message
+                    forward_element = await msg_element.query_selector("[data-icon='forward-refreshed']")
+                    message_data['is_forwarded'] = forward_element is not None
+
+                    # 4. Extract sender information
                     try:
-                        sender_element = await msg_element.query_selector("[data-testid='msg-meta'] span[color]")
-                        if sender_element:
-                            sender = await sender_element.inner_text()
+                        if is_outgoing:
+                            message_data['sender'] = 'You'
+                        else:
+                            # Try to get sender from aria-label
+                            sender_element = await msg_element.query_selector("span[aria-label*=':']")
+                            if sender_element:
+                                aria_label = await sender_element.get_attribute("aria-label")
+                                if aria_label and ":" in aria_label:
+                                    message_data['sender'] = aria_label.split(":")[0].strip()
+                            
+                            # Fallback: try data-pre-plain-text
+                            if message_data['sender'] == 'You':
+                                pretext_element = await msg_element.query_selector("div[data-pre-plain-text]")
+                                if pretext_element:
+                                    pretext = await pretext_element.get_attribute("data-pre-plain-text")
+                                    if pretext and "] " in pretext:
+                                        sender_info = pretext.split("] ")[1].split(":")[0]
+                                        if sender_info and sender_info != "You":
+                                            message_data['sender'] = sender_info
+                    except Exception as e:
+                        logging.debug(f"Error extracting sender: {e}")
+
+                    # 5. Extract timestamp
+                    try:
+                        # Try multiple timestamp selectors
+                        timestamp_selectors = [
+                            "span.x1rg5ohu.x16dsc37",
+                            "span[dir='auto']",
+                            ".x1c4vz4f .x2lah0s",
+                            "[data-pre-plain-text]"
+                        ]
+                        
+                        for selector in timestamp_selectors:
+                            time_element = await msg_element.query_selector(selector)
+                            if time_element:
+                                timestamp = await time_element.inner_text()
+                                if timestamp and any(char.isdigit() for char in timestamp):
+                                    message_data['timestamp'] = timestamp.strip()
+                                    break
+                        
+                        # Extract from data-pre-plain-text if still empty
+                        if not message_data['timestamp']:
+                            pretext_element = await msg_element.query_selector("div[data-pre-plain-text]")
+                            if pretext_element:
+                                pretext = await pretext_element.get_attribute("data-pre-plain-text")
+                                if pretext and "[" in pretext and "]" in pretext:
+                                    time_part = pretext.split("[")[1].split("]")[0]
+                                    message_data['timestamp'] = time_part.strip()
+                                    
+                    except Exception as e:
+                        logging.debug(f"Error extracting timestamp: {e}")
+
+                    # 6. Extract read status (for outgoing messages)
+                    if is_outgoing:
+                        try:
+                            # Look for read indicators
+                            if await msg_element.query_selector("[data-icon='msg-dblcheck']"):
+                                message_data['read_status'] = 'read'
+                            elif await msg_element.query_selector("[data-icon='msg-check']"):
+                                message_data['read_status'] = 'delivered'
+                            elif await msg_element.query_selector("[data-icon='msg-time']"):
+                                message_data['read_status'] = 'sent'
+                        except:
+                            pass
+
+                    # 7. Detect message type and extract content
+                    try:
+                        # Voice message
+                        voice_element = await msg_element.query_selector("[aria-label='Voice message']")
+                        if voice_element:
+                            message_data['message_type'] = 'ptt'
+                            # Try to extract duration
+                            duration_element = await msg_element.query_selector("[aria-valuetext]")
+                            if duration_element:
+                                duration_text = await duration_element.get_attribute("aria-valuetext")
+                                if duration_text and "/" in duration_text:
+                                    message_data['voice_duration'] = duration_text.split("/")[1].strip()
+                            message_data['message'] = '[Voice Message]'
+
+                        # Image message
+                        elif await msg_element.query_selector("img[src*='media']"):
+                            message_data['message_type'] = 'image'
+                            img_element = await msg_element.query_selector("img[src*='media']")
+                            if img_element:
+                                img_src = await img_element.get_attribute("src")
+                                img_alt = await img_element.get_attribute("alt")
+                                message_data['media_info'] = {
+                                    'src': img_src,
+                                    'alt': img_alt or ''
+                                }
+                            
+                            # Try to get caption
+                            caption_elements = await msg_element.query_selector_all("span.selectable-text")
+                            caption_text = " ".join([await el.inner_text() for el in caption_elements if el])
+                            message_data['message'] = caption_text if caption_text.strip() else '[Image]'
+
+                        # Document/File
+                        elif await msg_element.query_selector("[data-icon*='document']") or await msg_element.query_selector("[data-icon*='audio-download']"):
+                            message_data['message_type'] = 'document'
+                            message_data['message'] = '[Document]'
+
+                        # Contact card
+                        elif await msg_element.query_selector("[aria-label*='Contact card']"):
+                            message_data['message_type'] = 'vcard'
+                            # Try to extract contact name
+                            contact_name_element = await msg_element.query_selector(".selectable-text")
+                            if contact_name_element:
+                                contact_name = await contact_name_element.inner_text()
+                                message_data['contact_info'] = {'name': contact_name}
+                                message_data['message'] = f'[Contact: {contact_name}]'
+                            else:
+                                message_data['message'] = '[Contact Card]'
+
+                        # Location
+                        elif await msg_element.query_selector("[data-icon*='location']"):
+                            message_data['message_type'] = 'location'
+                            message_data['message'] = '[Location]'
+
+                        # Sticker
+                        elif await msg_element.query_selector("[data-icon*='sticker']"):
+                            message_data['message_type'] = 'sticker'
+                            message_data['message'] = '[Sticker]'
+
+                        # Regular text message (default)
+                        else:
+                            # Extract all text content
+                            text_elements = await msg_element.query_selector_all("span.selectable-text, .copyable-text .selectable-text")
+                            message_text_parts = []
+                            
+                            for text_el in text_elements:
+                                if text_el:
+                                    text_content = await text_el.inner_text()
+                                    if text_content and text_content.strip():
+                                        message_text_parts.append(text_content.strip())
+                            
+                            message_data['message'] = " ".join(message_text_parts)
+                            
+                            # If still empty, try broader selectors
+                            if not message_data['message'].strip():
+                                fallback_selectors = [
+                                    ".copyable-text",
+                                    "._ao3e",
+                                    "[data-pre-plain-text] + * span"
+                                ]
+                                
+                                for selector in fallback_selectors:
+                                    elements = await msg_element.query_selector_all(selector)
+                                    for el in elements:
+                                        text = await el.inner_text()
+                                        if text and text.strip() and not any(char.isdigit() and ":" in text for char in text.split()):
+                                            message_data['message'] = text.strip()
+                                            break
+                                    if message_data['message'].strip():
+                                        break
+
+                    except Exception as e:
+                        logging.debug(f"Error extracting message content: {e}")
+
+                    # 8. Skip if message is empty or just timestamp
+                    if not message_data['message'] or not message_data['message'].strip():
+                        continue
+
+                    # Filter out pure timestamp messages
+                    if message_data['message'].strip() and any(char.isdigit() for char in message_data['message']) and ":" in message_data['message'] and len(message_data['message']) < 15:
+                        continue
+
+                    # 9. Check time cutoff
+                    try:
+                        message_time = self.parse_message_time(message_data['timestamp'])
+                        if message_time and message_time < cutoff_time:
+                            continue
                     except:
-                        # Check if it's an outgoing message
-                        if await msg_element.query_selector("[data-testid='msg-dblcheck']"):
-                            sender = "You"
-                    
-                    # Check if message is within time limit
-                    message_time = self.parse_message_time(timestamp)
-                    if message_time and message_time >= cutoff_time:
-                        messages.append({
-                            'chat_name': chat_name,
-                            'sender': sender,
-                            'message': message_text,
-                            'timestamp': timestamp,
-                            'scraped_at': datetime.now().isoformat()
-                        })
-                    
+                        # If we can't parse time, include the message
+                        pass
+
+                    messages.append(message_data)
+
                 except Exception as e:
                     logging.debug(f"Error processing message element: {e}")
                     continue
-                    
+
             logging.info(f"Scraped {len(messages)} messages from {chat_name}")
             return messages
-            
+
         except Exception as e:
-            logging.error(f"Failed to load messages for chat: {chat_name} - {e}")
+            logging.error(f"Error scraping messages from {chat_name}: {e}")
             return []
+
+        
             
     async def scroll_to_load_messages(self):
         """Scroll up to load more messages"""
@@ -274,7 +450,7 @@ class WhatsAppScraper:
             await self.page.wait_for_timeout(1000)  # Additional wait for stability
             
             # Get chat elements using more specific selector
-            chat_elements = await self.page.query_selector_all("[aria-label='Chat list'] [role='listitem']")
+            chat_elements = await self.page.query_selector_all("div[role='listitem'] div[role='button']")
             
             if chat_index >= len(chat_elements):
                 logging.error(f"Chat index {chat_index} out of range (found {len(chat_elements)} chats)")
@@ -326,7 +502,7 @@ class WhatsAppScraper:
             # Wait for chat to load and verify it opened
             try:
                 # Wait for conversation panel to load
-                await self.page.wait_for_selector("[data-testid='conversation-panel-messages']", timeout=10000)
+                await self.page.wait_for_selector("[role='application']", timeout=10000)
                 await self.page.wait_for_timeout(2000)  # Additional wait for messages to load
                 return True
                 
@@ -382,25 +558,25 @@ class WhatsAppScraper:
         successful_scrapes = 0
         failed_scrapes = 0
             
-        # for i, chat in enumerate(chats):
-        #     logging.info(f"Scraping chat {i+1}/{len(chats)}: {chat['name']}")
+        for i, chat in enumerate(chats):
+            logging.info(f"Scraping chat {i+1}/{len(chats)}: {chat['name']}")
             
-        #     try:
-        #         if await self.click_chat(chat['index']):
-        #             messages = await self.scrape_chat_messages(chat['name'], limit_hours)
-        #             all_messages.extend(messages)
-        #             successful_scrapes += 1
-        #             logging.info(f"Successfully scraped {len(messages)} messages from {chat['name']}")
-        #         else:
-        #             failed_scrapes += 1
-        #             logging.warning(f"Failed to open chat: {chat['name']}")
+            try:
+                if await self.click_chat(chat['conversation_id']):
+                    messages = await self.scrape_chat_messages(chat['name'], limit_hours)
+                    chats[i]['messages'] = messages
+                    successful_scrapes += 1
+                    logging.info(f"Successfully scraped {len(messages)} messages from {chat['name']}")
+                else:
+                    failed_scrapes += 1
+                    logging.warning(f"Failed to open chat: {chat['name']}")
                     
-        #     except Exception as e:
-        #         failed_scrapes += 1
-        #         logging.error(f"Error scraping chat {chat['name']}: {e}")
+            except Exception as e:
+                failed_scrapes += 1
+                logging.error(f"Error scraping chat {chat['name']}: {e}")
                 
-        #     # Rate limiting between chats
-        #     await self.page.wait_for_timeout(2000)
+            # Rate limiting between chats
+            await self.page.wait_for_timeout(2000)
             
         logging.info(f"Scraping completed. Success: {successful_scrapes}, Failed: {failed_scrapes}, Total messages: {len(all_messages)}")
         return chats
@@ -442,11 +618,13 @@ class WhatsAppScraper:
 # Async wrapper for the scraping job
 async def run_async_scraper():
     """Run the async scraper"""
-    scraper = WhatsAppScraper(headless=False, session_dir="./whatsapp_session")
+    scraper = WhatsAppScraper(headless=False, session_dir="sessions/1_dsdnc_s")
     
     try:
         await scraper.setup_browser()
-        await scraper.run_scraping_job()
+        messages = await scraper.scrape_all_chats(limit_hours=6)
+        print("message",messages)
+        # await scraper.run_scraping_job()
         
     except KeyboardInterrupt:
         logging.info("Scraper stopped by user")
@@ -458,4 +636,10 @@ async def run_async_scraper():
 # Scheduler wrapper function
 def scheduled_scraper_job():
     """Wrapper to run async scraper from scheduler"""
+    asyncio.run(run_async_scraper())
+
+if __name__ == "__main__":
+    import asyncio
+
+    # scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/1_dsdnc_s")
     asyncio.run(run_async_scraper())

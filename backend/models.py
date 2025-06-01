@@ -43,7 +43,6 @@ class Contact(Base):
     name = Column(String, index=True)
     phone_number = Column(String, index=True)
     whatsapp_id = Column(String, index=True, nullable=True)
-    notes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

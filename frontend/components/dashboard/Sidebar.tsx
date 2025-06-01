@@ -10,7 +10,8 @@ import {
   MessageSquare, 
   LayoutDashboard, 
   Settings, 
-  LogOut 
+  LogOut,
+  Contact
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -33,6 +34,12 @@ export default function Sidebar() {
       href: '/dashboard/sessions',
       icon: MessageSquare,
       role: ['owner'],
+    },
+    {
+      label: 'Contacts',
+      href: '/contacts',
+      icon: Contact,
+      role: ['owner', 'collaborator'],
     },
     {
       label: 'Collaborators',

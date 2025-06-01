@@ -31,50 +31,6 @@ app.add_middleware(
 )
 
 
-def save_cookies(driver, filepath: str):
-    with open(filepath, "wb") as f:
-        pickle.dump(driver.get_cookies(), f)
-
-def load_cookies(driver, filepath: str):
-    with open(filepath, "rb") as f:
-        cookies = pickle.load(f)
-        for cookie in cookies:
-            if 'expiry' in cookie:
-                del cookie['expiry']  # Chrome may reject cookies with expiry
-            driver.add_cookie(cookie)
-
-def launch_whatsapp_with_session(session_name: str, wait_for_qr: bool = False):
-    options = Options()
-    options.add_argument("--disable-extensions")
-    options.add_argument("--headless=new")  # Optional for headless operation
-    driver = webdriver.Chrome(options=options)
-
-    driver.get("https://web.whatsapp.com")
-    cookie_file = ""
-
-    if os.path.exists(cookie_file) and not wait_for_qr:
-        print(f"Loading cookies for session: {session_name}")
-        time.sleep(3)  # Let the page load first
-        load_cookies(driver, cookie_file)
-        driver.refresh()
-    else:
-        print("Waiting for QR scan...")
-        time.sleep(30)  # Allow time for QR scan manually
-        save_cookies(driver, cookie_file)
-        print("Cookies saved.")
-
-    return driver
-
-def kill_process_using_path(path: str):
-    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-        try:
-            if proc.info['cmdline'] and any(path in cmd for cmd in proc.info['cmdline']):
-                print(f"Killing process {proc.pid} using {path}")
-                proc.kill()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-
-# Include auth router
 app.include_router(auth.router, tags=["auth"], prefix="/auth")
 
 
@@ -110,10 +66,6 @@ def read_whatsapp_sessions(skip: int = 0, limit: int = 100, db: Session = Depend
         sessions = crud.get_user_whatsapp_sessions(db, user_id=current_user.id)
     return sessions
 
-@app.get("/sessions/{session_name}/open")
-def open_session(session_name: str):
-    threading.Thread(target=launch_whatsapp_with_session, args=(session_name, False)).start()
-    return {"message": f"Session '{session_name}' opened using cookies."}
 
 @app.get("/sessions/{session_id}/{session_name}/qr", response_model=schemas.QRCodeResponse)
 def get_whatsapp_qrcode(session_id:int,session_name:str,db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
@@ -142,32 +94,24 @@ async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
     scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/{db_session.id}_{db_session.name}")
     await scraper.setup_browser()
     chats = await scraper.scrape_all_chats(limit_hours=6)
+    await scraper.close()
     return chats
-#     return [
-#     {
-#       "conversation_id": 1,
-#       "name": 'ashiq',
-#       "description": 'just a dummy description',
-#       "messages": [
-#         { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
-#         { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
-#       ]
-#     },
-#     {
-#       "conversation_id": 2,
-#       "name": 'asna',
-#       "description": 'just a dummy description',
-#       "messages": [
-#         { 'id': 1, "sender": 'other', "text": 'Hello', "timestamp": '10:00 AM' },
-#         { 'id': 2, "sender": 'user', "text": 'Hi!', "timestamp": '10:01 AM' }
-#       ]
-#     }
-#   ]
+
     
 # Contact endpoints
-@app.post("/contacts/", response_model=schemas.Contact)
-def create_contact(contact: schemas.ContactCreate, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
-    return crud.create_contact(db=db, contact=contact, user_id=current_user.id)
+# @app.post("/contacts/", response_model=schemas.Contact)
+# def create_contact(contact: schemas.ContactCreate, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
+#     return crud.create_contact(db=db, contact=contact, user_id=current_user.id)
+def yeild_contact(contacts):
+    return [
+        schemas.Contact(
+            user=db_contact.user.name,
+            session=db_contact.session.name, 
+            name=db_contact.name,
+            phone_number=db_contact.phone_number,
+            whatsapp_id=db_contact.whatsapp_id,
+            message_time=db_contact.created_at
+        ) for db_contact in contacts]
 
 @app.get("/contacts/", response_model=List[schemas.Contact])
 def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
@@ -177,16 +121,26 @@ def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)
     else:
         # Collaborators can only see contacts they've added
         contacts = crud.get_user_contacts(db, user_id=current_user.id)
-    return contacts
+    # return yeild_contact(contacts)
+    return [
+        {
+            'user': 'ashik',
+            'session': 'session name',
+            'name': 'contact name',
+            'phone_number': '3364343783',
+            'whatsapp_id': 'from this chat',
+            'message_time': '03-09-2008'
+        }
+    ]
 
-@app.delete("/contacts/{contact_id}", response_model=schemas.Contact)
-def delete_contact(contact_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
-    db_contact = crud.get_contact(db, contact_id=contact_id)
-    if not db_contact:
-        raise HTTPException(status_code=404, detail="Contact not found")
+# @app.delete("/contacts/{contact_id}", response_model=schemas.Contact)
+# def delete_contact(contact_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
+#     db_contact = crud.get_contact(db, contact_id=contact_id)
+#     if not db_contact:
+#         raise HTTPException(status_code=404, detail="Contact not found")
     
-    # Only owners can delete any contact, collaborators can only delete their own
-    if current_user.role != "owner" and db_contact.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+#     # Only owners can delete any contact, collaborators can only delete their own
+#     if current_user.role != "owner" and db_contact.user_id != current_user.id:
+#         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    return crud.delete_contact(db, contact_id=contact_id)
+#     return crud.delete_contact(db, contact_id=contact_id)
