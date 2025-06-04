@@ -173,7 +173,7 @@ export default function SessionDetailsPage() {
                       >
                         <div className="font-medium">{conversation.name}</div>
                         <div className="text-sm truncate">
-                          {conversation.messages[conversation.messages.length - 1]?.text || 'No messages'}
+                          {conversation.messages[conversation.messages.length - 1]?.message || 'No messages'}
                         </div>
                       </div>
                     ))
@@ -203,7 +203,7 @@ export default function SessionDetailsPage() {
                   <div className="space-y-4">
                     {selectedConversation.messages.map((message) => (
                       <div
-                        key={message.id}
+                        // key={message.id}
                         className={`flex ${
                           message.sender === 'user' ? 'justify-end' : 'justify-start'
                         }`}
@@ -215,7 +215,7 @@ export default function SessionDetailsPage() {
                               : 'bg-gray-100'
                           }`}
                         >
-                          <div className="text-sm">{message.text}</div>
+                          <div className="text-sm">{message.message}</div>
                           <div className="text-xs mt-1 opacity-70">
                             {message.timestamp}
                           </div>

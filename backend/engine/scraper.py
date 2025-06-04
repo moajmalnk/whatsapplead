@@ -19,6 +19,16 @@ logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s',
 )
 
+def convert_to_timestamp(time_str: str) -> float:
+    # Get today's date
+    try:
+        today = datetime.today().date()
+        datetime_str = f"{today} {time_str.strip().lower()}"
+        dt = datetime.strptime(datetime_str, "%Y-%m-%d %I:%M %p")
+    except Exception as e:
+        return False
+    return dt
+
 class WhatsAppScraper:
     def __init__(self, headless=False, session_dir="./whatsapp_session"):
         self.browser = None
@@ -48,7 +58,7 @@ class WhatsAppScraper:
             logging.error(f"Failed to setup browser: {e}")
             raise
         
-    async def login_to_whatsapp(self):
+    async def login_to_whatsapp(self, is_qr_wait= True):
         """Navigate to WhatsApp Web and handle login"""
         try:
             await self.page.goto("https://web.whatsapp.com")
@@ -61,6 +71,8 @@ class WhatsAppScraper:
                 logging.info("Already logged in to WhatsApp Web")
                 return True
             except:
+                if not is_qr_wait:
+                    return False
                 # Need to scan QR code
                 logging.info("Please scan the QR code to login...")
                 await self.page.wait_for_selector("[aria-label='Chat list']", timeout=60000)
@@ -71,7 +83,7 @@ class WhatsAppScraper:
             logging.error(f"Failed to login to WhatsApp Web: {e}")
             return False
             
-    async def get_chat_list(self):
+    async def get_chat_list(self,max_num=6,is_dt_convert=False):
         """Get list of all chats from the sidebar"""
         try:
             # Wait for chat list to load and be stable
@@ -87,7 +99,7 @@ class WhatsAppScraper:
                 chat_elements = await self.page.query_selector_all("[data-testid='chat-list'] [role='listitem']")
             
             chats = []
-            for i, chat_element in enumerate(chat_elements[:6]):
+            for i, chat_element in enumerate(chat_elements[:max_num]):
                 try:
                     # Check if element is visible
                     if not await chat_element.is_visible():
@@ -121,7 +133,10 @@ class WhatsAppScraper:
                         if time_element:
                             last_message_time = await time_element.inner_text()
                             break
-                    
+                    if is_dt_convert:
+                        last_message_time = convert_to_timestamp(last_message_time)
+                        if not last_message_time:
+                            continue
                     # Extract unread count if exists
                     unread_count = 0
                     try:
@@ -541,7 +556,7 @@ class WhatsAppScraper:
         
     async def scrape_all_chats(self, limit_hours=6, max_chats=None):
         """Scrape messages from all chats"""
-        if not await self.login_to_whatsapp():
+        if not await self.login_to_whatsapp(is_qr_wait=False):
             return []
             
         chats = await self.get_chat_list()
@@ -622,8 +637,10 @@ async def run_async_scraper():
     
     try:
         await scraper.setup_browser()
-        messages = await scraper.scrape_all_chats(limit_hours=6)
-        print("message",messages)
+        if not await scraper.login_to_whatsapp():
+            return []
+        chats = await scraper.get_chat_list(max_num=100,is_dt_convert=True)
+        print("message",chats)
         # await scraper.run_scraping_job()
         
     except KeyboardInterrupt:
@@ -638,8 +655,10 @@ def scheduled_scraper_job():
     """Wrapper to run async scraper from scheduler"""
     asyncio.run(run_async_scraper())
 
+
 if __name__ == "__main__":
     import asyncio
 
-    # scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/1_dsdnc_s")
+    scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/1_dsdnc_s")
     asyncio.run(run_async_scraper())
+    # print(convert_to_timestamp('8:13 pm'))

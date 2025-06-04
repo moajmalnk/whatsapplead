@@ -1,16 +1,14 @@
-import os,threading,psutil
-from fastapi import FastAPI, Depends, HTTPException, status
+import os,threading
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
-import pickle
-import time
-
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
+from contextlib import asynccontextmanager
 
 from database import get_db, engine
 import models, schemas, crud, auth
+from schedules import router
+from schedules.scheduler import start_scheduler, stop_scheduler
 
 from engine.utils import launch_whatsapp_qr,get_qr_image_base64
 from engine.config import SESSION_DIR
@@ -19,7 +17,14 @@ from engine.scraper import WhatsAppScraper
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="WhatsApp Contact Collector API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_scheduler()
+    yield
+    stop_scheduler()
+
+
+app = FastAPI(title="WhatsApp Contact Collector API",lifespan=lifespan)
 
 # Configure CORS
 app.add_middleware(
@@ -32,6 +37,7 @@ app.add_middleware(
 
 
 app.include_router(auth.router, tags=["auth"], prefix="/auth")
+app.include_router(router.router, tags=["scheduler"], prefix="/jobs")
 
 
 @app.get("/users/", response_model=List[schemas.User])
@@ -105,12 +111,12 @@ async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
 def yeild_contact(contacts):
     return [
         schemas.Contact(
-            user=db_contact.user.name,
+            user=db_contact.user.full_name,
             session=db_contact.session.name, 
             name=db_contact.name,
             phone_number=db_contact.phone_number,
             whatsapp_id=db_contact.whatsapp_id,
-            message_time=db_contact.created_at
+            message_time=db_contact.updated_at.strftime("%m/%d/%Y, %H:%M:%S")
         ) for db_contact in contacts]
 
 @app.get("/contacts/", response_model=List[schemas.Contact])
@@ -121,17 +127,17 @@ def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)
     else:
         # Collaborators can only see contacts they've added
         contacts = crud.get_user_contacts(db, user_id=current_user.id)
-    # return yeild_contact(contacts)
-    return [
-        {
-            'user': 'ashik',
-            'session': 'session name',
-            'name': 'contact name',
-            'phone_number': '3364343783',
-            'whatsapp_id': 'from this chat',
-            'message_time': '03-09-2008'
-        }
-    ]
+    return yeild_contact( contacts)
+    # return [
+    #     {
+    #         'user': 'ashik',
+    #         'session': 'session name',
+    #         'name': 'contact name',
+    #         'phone_number': '3364343783',
+    #         'whatsapp_id': 'from this chat',
+    #         'message_time': '03-09-2008'
+    #     }
+    # ]
 
 # @app.delete("/contacts/{contact_id}", response_model=schemas.Contact)
 # def delete_contact(contact_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):

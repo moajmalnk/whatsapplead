@@ -43,9 +43,9 @@ class ContactBase(BaseModel):
     name: str
     message_time: Optional[str] = None
 
-class ContactCreate(ContactBase):
-    agent: str
-    session: str
+# class ContactCreate(ContactBase):
+#     agent: str
+#     session: str
 
 class ContactOld(ContactBase):
     id: int
@@ -65,6 +65,9 @@ class Contact(BaseModel):
 
     class Config:
         from_attributes = True
+
+class ContactCreate(Contact):
+    updated_at: datetime
 
 # Token schemas
 class Token(BaseModel):

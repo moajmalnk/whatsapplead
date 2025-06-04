@@ -60,18 +60,17 @@ def update_whatsapp_session(db: Session, session_id: int,is_active=True):
         db.refresh(db_session)
     return db_session
 
-# Contact CRUD operations
+def get_session_contacts(db: Session, session_id: int):
+    return db.query(models.Contact).filter(models.Contact.session_id == session_id).all()
+
 def get_contact(db: Session, contact_id: int):
     return db.query(models.Contact).filter(models.Contact.id == contact_id).first()
 
 def get_contacts(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.Contact).offset(skip).limit(limit).all()
+    return db.query(models.Contact).offset(skip).limit(limit).order_by(models.Contact.updated_at.desc()).all()
 
 def get_user_contacts(db: Session, user_id: int):
-    return db.query(models.Contact).filter(models.Contact.user_id == user_id).all()
-
-def get_session_contacts(db: Session, session_id: int):
-    return db.query(models.Contact).filter(models.Contact.session_id == session_id).all()
+    return db.query(models.Contact).filter(models.Contact.user_id == user_id).order_by(models.Contact.updated_at.desc()).all()
 
 def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
     db_contact = models.Contact(
@@ -80,7 +79,7 @@ def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
         name=contact.name,
         phone_number=contact.phone_number,
         whatsapp_id=contact.whatsapp_id,
-        notes=contact.notes
+        updated_at=contact.updated_at
     )
     db.add(db_contact)
     db.commit()
@@ -93,3 +92,33 @@ def delete_contact(db: Session, contact_id: int):
         db.delete(db_contact)
         db.commit()
     return db_contact
+
+def get_existing_session_contacts(db: Session, session_id: int, phones:List):
+    results = db.query(models.Contact.phone_number).filter(models.Contact.session_id == session_id, models.Contact.phone_number.in_(phones)).all()
+    return [r[0] for r in results]
+
+def bulk_insert_contacts(db: Session, contacts: List[schemas.ContactCreate], session_id: int):
+    # Step 1: Get all (phone_number, session_id) in incoming batch
+    phones = [c.get('phone_number') for c in contacts]
+    existing_contact = get_existing_session_contacts(db,session_id,phones)
+
+    # Step 3: Filter out duplicates
+    new_contacts = [
+        models.Contact(
+            user_id=c.get('user_id'),
+            name=c.get('name'),
+            session_id=c.get('session_id'),
+            phone_number=c.get('phone_number'),
+            whatsapp_id=c.get('whatsapp_id'),
+            updated_at=c.get('updated_at')
+        )
+        for c in contacts
+        if c.get('phone_number') not in existing_contact
+    ]
+    
+    # Step 4: Bulk insert
+    if new_contacts:
+        db.bulk_save_objects(new_contacts)
+        db.commit()
+
+    return new_contacts
