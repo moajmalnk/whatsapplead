@@ -66,7 +66,7 @@ def create_whatsapp_session(db: Session = Depends(get_db), current_user: schemas
 def read_whatsapp_sessions(skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
     if current_user.role == "owner":
         # Owners can see all sessions
-        sessions = crud.get_whatsapp_sessions(db, skip=skip, limit=limit)
+        sessions = crud.get_collaborators_whatsapp_sessions(db=db,phone=current_user.whatsapp_number)
     else:
         # Collaborators can only see their own sessions
         sessions = crud.get_user_whatsapp_sessions(db, user_id=current_user.id)
@@ -103,11 +103,7 @@ async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
     await scraper.close()
     return chats
 
-    
-# Contact endpoints
-# @app.post("/contacts/", response_model=schemas.Contact)
-# def create_contact(contact: schemas.ContactCreate, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
-#     return crud.create_contact(db=db, contact=contact, user_id=current_user.id)
+
 def yeild_contact(contacts):
     return [
         schemas.Contact(
@@ -123,21 +119,12 @@ def yeild_contact(contacts):
 def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
     if current_user.role == "owner":
         # Owners can see all contacts
-        contacts = crud.get_contacts(db, skip=skip, limit=limit)
+        contacts = crud.get_collaburator_conrtacts(db,current_user.whatsapp_number)
     else:
         # Collaborators can only see contacts they've added
         contacts = crud.get_user_contacts(db, user_id=current_user.id)
     return yeild_contact( contacts)
-    # return [
-    #     {
-    #         'user': 'ashik',
-    #         'session': 'session name',
-    #         'name': 'contact name',
-    #         'phone_number': '3364343783',
-    #         'whatsapp_id': 'from this chat',
-    #         'message_time': '03-09-2008'
-    #     }
-    # ]
+    
 
 # @app.delete("/contacts/{contact_id}", response_model=schemas.Contact)
 # def delete_contact(contact_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):

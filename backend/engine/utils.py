@@ -39,7 +39,8 @@ def launch_whatsapp_qr(session_name: str, session_id: int):
             print(f"Login timeout: {e}")
             browser.close()
             return False
-
+        finally:
+            db.close()
         browser.close()
         return True
     

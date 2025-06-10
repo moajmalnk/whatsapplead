@@ -55,6 +55,7 @@ async def fetch_contact():
             continue
         finally:
             await scraper.close()
+            db.close()
             del scraper
 
     logger.info("all contacts updated")

@@ -29,6 +29,9 @@ def create_user_with_hashed_password(db: Session, user: schemas.UserCreate, hash
     db.refresh(db_user)
     return db_user
 
+def get_collaborators(db: Session,owner_phone: str):
+    return db.query(models.User).filter(models.User.owner_whatsapp_number == owner_phone).all()
+
 # WhatsApp Session CRUD operations
 def get_whatsapp_session(db: Session, session_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.id == session_id).first()
@@ -38,6 +41,9 @@ def get_whatsapp_sessions(db: Session, skip: int = 0, limit: int = 100):
 
 def get_user_whatsapp_sessions(db: Session, user_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.user_id == user_id).all()
+
+def get_collaborators_whatsapp_sessions(db: Session, phone: str):
+    return db.query(models.WhatsAppSession).join(models.User).filter(models.User.owner_whatsapp_number == phone).all()
 
 def create_whatsapp_session(db: Session, user_id: int, name: str):
     db_session = models.WhatsAppSession(
@@ -67,10 +73,13 @@ def get_contact(db: Session, contact_id: int):
     return db.query(models.Contact).filter(models.Contact.id == contact_id).first()
 
 def get_contacts(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.Contact).offset(skip).limit(limit).order_by(models.Contact.updated_at.desc()).all()
+    return db.query(models.Contact).order_by(models.Contact.updated_at.desc()).offset(skip).limit(limit).all()
 
 def get_user_contacts(db: Session, user_id: int):
     return db.query(models.Contact).filter(models.Contact.user_id == user_id).order_by(models.Contact.updated_at.desc()).all()
+
+def get_collaburator_conrtacts(db: Session, onwer_phone_number:str):
+    return db.query(models.Contact).join(models.User).filter(models.User.owner_whatsapp_number == onwer_phone_number).all()
 
 def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
     db_contact = models.Contact(
