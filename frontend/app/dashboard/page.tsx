@@ -81,14 +81,7 @@ export default function SessionsPage() {
       // Wait 5 seconds before first QR attempt
       await new Promise((resolve) => setTimeout(resolve, 12000));
   
-      // let qrResponse;
-      // try {
-      //   qrResponse = await getQRCode(session.id,session.name, token!);
-      // } catch (err) {
-      //   console.warn('First QR fetch failed. Retrying in 3s...');
-      //   await new Promise((resolve) => setTimeout(resolve, 3000));
-      //   qrResponse = await getQRCode(session.id,session.name, token!);
-      // }
+      
       let qrResponse;
       let attempts = 0;
       const maxAttempts = 3;

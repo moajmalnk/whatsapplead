@@ -37,7 +37,7 @@ def get_whatsapp_session(db: Session, session_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.id == session_id).first()
 
 def get_whatsapp_sessions(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.WhatsAppSession).offset(skip).limit(limit).all()
+    return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.is_active== True).offset(skip).limit(limit).all()
 
 def get_user_whatsapp_sessions(db: Session, user_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.user_id == user_id).all()
@@ -48,7 +48,7 @@ def get_collaborators_whatsapp_sessions(db: Session, phone: str):
 def create_whatsapp_session(db: Session, user_id: int, name: str):
     db_session = models.WhatsAppSession(
         user_id=user_id,
-        name=name,
+        name=name.replace(' ', '_'),
         last_connected=datetime.now(),
         is_active=False
     )
@@ -65,6 +65,16 @@ def update_whatsapp_session(db: Session, session_id: int,is_active=True):
         db.commit()
         db.refresh(db_session)
     return db_session
+
+def delete_whatsapp_session(db: Session, session_id:int):
+    try:
+        db_session = get_whatsapp_session(db, session_id=session_id)
+        if db_session:
+            db.delete(db_session)
+            db.commit()
+        return db_session
+    except:
+        return False
 
 def get_session_contacts(db: Session, session_id: int):
     return db.query(models.Contact).filter(models.Contact.session_id == session_id).all()

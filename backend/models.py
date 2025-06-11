@@ -42,7 +42,7 @@ class Contact(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"))
-    session_id = Column(Integer, ForeignKey("whatsapp_sessions.id"))
+    session_id = Column(Integer, ForeignKey("whatsapp_sessions.id", ondelete="SET NULL"), nullable=True)
     name = Column(String, index=True)
     phone_number = Column(String, index=True)
     whatsapp_id = Column(String, index=True, nullable=True)
@@ -50,4 +50,4 @@ class Contact(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     user = relationship("User", back_populates="contacts")
-    session = relationship("WhatsAppSession", back_populates="contacts")
+    session = relationship("WhatsAppSession", back_populates="contacts", passive_deletes=True)

@@ -6,7 +6,7 @@ from datetime import datetime
 
 from database import SessionLocal
 from engine.scraper import WhatsAppScraper
-from crud import get_whatsapp_sessions,bulk_insert_contacts
+from crud import get_whatsapp_sessions,bulk_insert_contacts,update_whatsapp_session
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -30,7 +30,7 @@ async def fetch_contact():
         try:
             await scraper.setup_browser()
             if not await scraper.login_to_whatsapp(is_qr_wait=False):
-                print("### not login")
+                update_whatsapp_session(db=db,session_id=db_session.id,is_active=False)
                 return []
             
             logging.info(f"{db_session.id} browser setup done")

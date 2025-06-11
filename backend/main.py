@@ -1,4 +1,4 @@
-import os,threading
+import os,threading,shutil
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -54,9 +54,11 @@ def read_user_me(current_user: schemas.User = Depends(auth.get_current_active_us
 
 # WhatsApp session endpoints
 @app.post("/sessions", response_model=schemas.WhatsAppSession)
-def create_whatsapp_session(db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
-    
-    db_session = crud.create_whatsapp_session(db=db, user_id=current_user.id, name=current_user.full_name)
+def create_whatsapp_session(request: schemas.SessionCreateRequest,db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
+    if request.session_id:
+        db_session = crud.get_whatsapp_session(db=db, session_id=request.session_id)
+    else:
+        db_session = crud.create_whatsapp_session(db=db, user_id=current_user.id, name=current_user.full_name)
     session_name = f"{db_session.id}_{db_session.name.replace(' ', '_')}"
     threading.Thread(target=launch_whatsapp_qr, args=(session_name, db_session.id)).start()
 
@@ -102,6 +104,17 @@ async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
     chats = await scraper.scrape_all_chats(limit_hours=6)
     await scraper.close()
     return chats
+
+@app.delete("/sessions/{session_id}/delete")
+async def delete_session(session_id:int, db: Session = Depends(get_db)):
+    db_session = crud.delete_whatsapp_session(db,session_id=session_id) 
+
+    if db_session:
+        SESSION_PATH =f"{SESSION_DIR}/{session_id}_{db_session.name.replace(' ', '_')}"
+        if os.path.exists(SESSION_PATH):
+            shutil.rmtree(SESSION_PATH)
+        return True
+    return False
 
 
 def yeild_contact(contacts):

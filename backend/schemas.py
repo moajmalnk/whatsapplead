@@ -3,6 +3,9 @@ from datetime import datetime
 from pydantic import BaseModel
 
 # User schemas
+class SessionCreateRequest(BaseModel):
+    session_id: int = 0
+    
 class UserBase(BaseModel):
     whatsapp_number: int
     owner_whatsapp_number :Optional[str] = None

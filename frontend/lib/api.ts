@@ -86,13 +86,16 @@ export function buildSessionUrl(sessionId: number, username: string,token:string
   return url;
 }
 
-export async function createSession(token: string): Promise<Session> {
+export async function createSession(token: string, session_id: number = 0): Promise<Session> {
   const response = await fetch(`${API_URL}/sessions`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
+    body: JSON.stringify({
+      session_id,
+    }),
   });
 
   if (!response.ok) {
@@ -102,8 +105,9 @@ export async function createSession(token: string): Promise<Session> {
   return response.json();
 }
 
+
 export async function deleteSession(id: number, token: string): Promise<void> {
-  const response = await fetch(`${API_URL}/sessions/${id}`, {
+  const response = await fetch(`${API_URL}/sessions/${id}/delete`, {
     method: 'DELETE',
     headers: {
       'Authorization': `Bearer ${token}`,
