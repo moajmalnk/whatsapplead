@@ -16,13 +16,16 @@ TODO List
 Additional session handling options
     Delete existing session - Done
     Reconnect to the existing session - Done
-    Avoid disappearing read mark (warning)
+    Avoid disappearing read mark (warning) - Done
+    Last message first - Done
+    Messages : audio, image, video
 Small UI changes for
-    Contact page
+    side bar - Done
+    chat order - Done
+    Contact message count
+    Contact Name: Specific 
+
 Production deployment
 Small further enhancements
 
-________
-UI fix : chat order
-Messages : audio, image, video
-Contact Name: Specific 
+
