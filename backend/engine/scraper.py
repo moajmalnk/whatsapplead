@@ -83,7 +83,7 @@ class WhatsAppScraper:
             logging.error(f"Failed to login to WhatsApp Web: {e}")
             return False
             
-    async def get_chat_list(self,max_num=6,is_dt_convert=False):
+    async def get_chat_list(self,max_num=3,is_dt_convert=False):
         """Get list of all chats from the sidebar"""
         try:
             # Wait for chat list to load and be stable
@@ -301,22 +301,17 @@ class WhatsAppScraper:
                                     message_data['voice_duration'] = duration_text.split("/")[1].strip()
                             message_data['message'] = '[Voice Message]'
 
-                        # Image message
-                        elif await msg_element.query_selector("img[src*='media']"):
+                        # IMPROVED IMAGE MESSAGE DETECTION
+                        elif await self._is_image_message(msg_element):
                             message_data['message_type'] = 'image'
-                            img_element = await msg_element.query_selector("img[src*='media']")
-                            if img_element:
-                                img_src = await img_element.get_attribute("src")
-                                img_alt = await img_element.get_attribute("alt")
-                                message_data['media_info'] = {
-                                    'src': img_src,
-                                    'alt': img_alt or ''
-                                }
                             
-                            # Try to get caption
-                            caption_elements = await msg_element.query_selector_all("span.selectable-text")
-                            caption_text = " ".join([await el.inner_text() for el in caption_elements if el])
-                            message_data['message'] = caption_text if caption_text.strip() else '[Image]'
+                            # Extract image information
+                            image_info = await self._extract_image_info(msg_element)
+                            message_data['media_info'] = image_info
+                            
+                            # Get image caption if exists
+                            caption = await self._extract_image_caption(msg_element)
+                            message_data['message'] = caption if caption.strip() else '[Image]'
 
                         # Document/File
                         elif await msg_element.query_selector("[data-icon*='document']") or await msg_element.query_selector("[data-icon*='audio-download']"):
@@ -410,7 +405,140 @@ class WhatsAppScraper:
             logging.error(f"Error scraping messages from {chat_name}: {e}")
             return []
 
+    async def _is_image_message(self, msg_element):
+        """Enhanced image detection based on WhatsApp's HTML structure"""
+        try:
+            # Check for image container with aria-label="Open picture"
+            image_container = await msg_element.query_selector('div[aria-label="Open picture"]')
+            if image_container:
+                return True
+            
+            # Check for image elements with specific patterns
+            image_selectors = [
+                'img[src*="media"]',  # Images from media CDN
+                'img[src*="blob:"]',  # Blob URLs for images
+                'img[src*="data:image"]',  # Base64 encoded images
+                'img.x15kfjtz',  # WhatsApp's image class
+                'img[alt][draggable="true"]',  # Draggable images with alt text
+            ]
+            
+            for selector in image_selectors:
+                if await msg_element.query_selector(selector):
+                    return True
+            
+            # Check if message contains image-related classes
+            image_classes = [
+                '.x6s0dn4.xaejkm2.x1uuy6ko.x1gfim23',  # Image container classes
+                '.x10l6tqk.x1vjfegm.x78zum5.x6s0dn4.xl56j7k'  # Image wrapper classes
+            ]
+            
+            for class_selector in image_classes:
+                container = await msg_element.query_selector(class_selector)
+                if container:
+                    # Verify it contains an image
+                    img = await container.query_selector('img')
+                    if img:
+                        return True
+            
+            return False
+            
+        except Exception as e:
+            logging.debug(f"Error in image detection: {e}")
+            return False
+
+    async def _extract_image_info(self, msg_element):
+        """Extract comprehensive image information"""
+        image_info = {
+            'sources': [],
+            'alt_text': '',
+            'dimensions': {},
+            'thumbnail': '',
+            'full_image': ''
+        }
         
+        try:
+            # Find all image elements
+            images = await msg_element.query_selector_all('img')
+            
+            for img in images:
+                src = await img.get_attribute('src')
+                alt = await img.get_attribute('alt')
+                
+                if src:
+                    image_data = {
+                        'src': src,
+                        'alt': alt or '',
+                        'type': 'unknown'
+                    }
+                    
+                    # Determine image type based on source
+                    if 'data:image/jpeg;base64' in src:
+                        image_data['type'] = 'thumbnail'
+                        image_info['thumbnail'] = src
+                    elif 'blob:' in src:
+                        image_data['type'] = 'full_image'
+                        image_info['full_image'] = src
+                    elif 'media' in src:
+                        image_data['type'] = 'media_cdn'
+                        image_info['full_image'] = src
+                    
+                    image_info['sources'].append(image_data)
+                    
+                    # Use the first alt text found
+                    if alt and not image_info['alt_text']:
+                        image_info['alt_text'] = alt
+            
+            # Extract dimensions if available
+            img_container = await msg_element.query_selector('div[aria-label="Open picture"]')
+            if img_container:
+                style = await img_container.get_attribute('style')
+                if style:
+                    # Extract width and height from style
+                    import re
+                    width_match = re.search(r'width:\s*(\d+(?:\.\d+)?)px', style)
+                    height_match = re.search(r'height:\s*(\d+(?:\.\d+)?)px', style)
+                    
+                    if width_match:
+                        image_info['dimensions']['width'] = width_match.group(1)
+                    if height_match:
+                        image_info['dimensions']['height'] = height_match.group(1)
+            
+        except Exception as e:
+            logging.debug(f"Error extracting image info: {e}")
+        
+        return image_info
+
+    async def _extract_image_caption(self, msg_element):
+        """Extract caption text from image messages"""
+        try:
+            # Look for caption text in selectable-text spans
+            caption_elements = await msg_element.query_selector_all("span.selectable-text")
+            caption_parts = []
+            
+            for element in caption_elements:
+                text = await element.inner_text()
+                if text and text.strip():
+                    # Skip if it's just the alt text or timestamp
+                    if not any(time_indicator in text.lower() for time_indicator in ['am', 'pm', ':']):
+                        caption_parts.append(text.strip())
+            
+            # Join all caption parts
+            caption = " ".join(caption_parts)
+            
+            # Clean up caption (remove alt text that might be included)
+            if caption:
+                image_info = await self._extract_image_info(msg_element)
+                alt_text = image_info.get('alt_text', '')
+                if alt_text and alt_text in caption:
+                    caption = caption.replace(alt_text, '').strip()
+            
+            return caption
+            
+        except Exception as e:
+            logging.debug(f"Error extracting image caption: {e}")
+            return ""
+
+            
             
     async def scroll_to_load_messages(self):
         """Scroll up to load more messages"""
@@ -639,7 +767,7 @@ async def run_async_scraper():
         await scraper.setup_browser()
         if not await scraper.login_to_whatsapp():
             return []
-        chats = await scraper.get_chat_list(max_num=100,is_dt_convert=True)
+        chats = await scraper.scrape_all_chats(max_chats=6)
         print("message",chats)
         # await scraper.run_scraping_job()
         

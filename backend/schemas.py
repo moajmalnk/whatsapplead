@@ -31,7 +31,7 @@ class WhatsAppSessionBase(BaseModel):
 
 class WhatsAppSession(WhatsAppSessionBase):
     id: int
-    is_active: bool
+    status: str
     last_connected: Optional[datetime] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -100,3 +100,26 @@ class Conversation(BaseModel):
     unread_count : int
     last_message_time : str
     messages: Optional[List[Message]]
+
+class Message(BaseModel):
+    id: Optional[int]
+    session_id: int
+    message_id: str
+    from_number: str
+    to_number: str
+    body: Optional[str] = None
+    type: str
+    timestamp: int
+    is_group_msg: Optional[bool] = False
+    group_name: Optional[str] = None
+    sender_name: Optional[str] = None
+    media_path: Optional[str] = None
+    from_me: Optional[bool] = False
+    direction: Optional[str] = "received"
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+class MediaPathRequest(BaseModel):
+    media_path: str

@@ -1,5 +1,12 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+**/.wwebjs_auth
+**/.wwebjs_cache
+**/media
+**/node_modules
+backend/engine
+backend/schedules
+
 sessions
 qr_cookies
 test/

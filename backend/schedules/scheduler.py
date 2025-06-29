@@ -76,7 +76,7 @@ def setup_scheduled_jobs():
 
 def start_scheduler():
     """Start the scheduler"""
-    setup_scheduled_jobs()
+    # setup_scheduled_jobs()
     scheduler.start()
     logger.info("Scheduler started")
 

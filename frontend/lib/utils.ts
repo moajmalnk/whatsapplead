@@ -18,7 +18,7 @@ export type User = {
 export type Session = {
   id: number;
   name: string;
-  is_active: boolean;
+  status: string;
   user_id: number;
   last_connected: string;
   created_at: string;

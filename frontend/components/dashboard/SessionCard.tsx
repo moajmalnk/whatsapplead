@@ -2,10 +2,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Session } from '@/lib/utils';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { buildSessionUrl } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import StatusBadge from '@/components/dashboard/StatusBadge';
-import { formatDate } from '@/lib/utils';
+const { getQRCode, getSessionStatus, createSession } = require('@/lib/api');
 import { QrCode, MessageSquare, MoreVertical, Loader2 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -15,7 +14,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -41,36 +39,16 @@ export default function SessionCard({
   isOwner = false,
   token = ''
 }: SessionCardProps) {
-  const status = session.is_active ? 'active' : 'inactive';
+  const status = session.status;
   const [loading, setLoading] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrCode, setQrCode] = useState<string | null>(null);
-
-  const handleViewDetails = async (token: string | null) => {
-    try {
-      setLoading(true);
-      const url = buildSessionUrl(session.id, session.name, token!);
-
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Error: ${response.status}`);
-
-      const data = await response.json();
-      alert(JSON.stringify(data, null, 2));  // You can replace alert with a nicer toast/notification
-    } catch (error) {
-      alert(error instanceof Error ? error.message : 'Failed to fetch session details.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleQrCodeClick = async (session_id: number |null) => {
     setShowQrModal(true);
     setQrCode(null); // Reset QR code to show loading state
     
     try {
-      // Import getQRCode and getSessionStatus from your API
-      const { getQRCode, getSessionStatus, createSession } = require('@/lib/api');
-
       const session = await createSession(token!,session_id);
       await new Promise((resolve) => setTimeout(resolve, 12000));
 
@@ -100,14 +78,13 @@ export default function SessionCard({
       const pollSessionStatus = async () => {
         try {
           const isConnected = await getSessionStatus(session.id, token!);
-          if (isConnected === true) {
+          if (isConnected === 'connected') {
             setShowQrModal(false);
             // You might want to call a callback to refresh the parent component
             if (onConnect) {
               onConnect(session.id);
             }
-            // If you have access to toast, show success message
-            // toast({ title: 'Connected', description: 'WhatsApp session connected successfully' });
+
           } else {
             setTimeout(pollSessionStatus, 5000); // poll again in 5s
           }
@@ -121,8 +98,6 @@ export default function SessionCard({
       
     } catch (error) {
       console.error('Error fetching QR code:', error);
-      // You might want to show a toast notification here if available
-      // toast({ variant: 'destructive', title: 'Error', description: 'Failed to load QR code' });
     }
   };
 
@@ -147,14 +122,14 @@ export default function SessionCard({
                       View Details
                     </Link>
                   </DropdownMenuItem>
-                  {!session.is_active && (
+                  {session.status !== 'connected' && (
                     <DropdownMenuItem
                       // onClick={() => onConnect && onConnect(session.id)}
                     >
                       Connect
                     </DropdownMenuItem>
                   )}
-                  {session.is_active && (
+                  {session.status === 'connected' && (
                     <DropdownMenuItem
                       // onClick={() => onDisconnect && onDisconnect(session.id)}
                       className="text-red-500 focus:text-red-500"
@@ -186,7 +161,7 @@ export default function SessionCard({
                   >
                     Delete
                   </DropdownMenuItem>
-                </DropdownMenuContent>
+            </DropdownMenuContent>
             
             </DropdownMenu>
           )}
@@ -204,14 +179,11 @@ export default function SessionCard({
               <MessageSquare className="h-4 w-4" />
               Session ID: {session.id.toString().slice(0, 8)}...
             </p>
-            <p className="mt-1">Created: {formatDate(session.created_at)}</p>
-            {session.updated_at && <p>Last Updated: {formatDate(session.updated_at)}</p>}
-            {session.last_connected && <p>Last Connected: {formatDate(session.last_connected)}</p>}
           </div>
         </CardContent>
         <CardFooter className="bg-gray-50 p-3">
           <div className="flex w-full items-center justify-between">
-            {status === 'inactive' ? (
+            {status !== 'connected' ? (
               <Button 
               variant="outline" 
               size="sm" 

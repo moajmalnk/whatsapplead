@@ -3,16 +3,15 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { Session, Collaborator, ChatSession } from '@/lib/utils';
-import { getSession, getCollaborators, getSessionChatData, disconnectSession } from '@/lib/api';
+import { Session, ChatSession } from '@/lib/utils';
+import { getSession, getSessionChatData } from '@/lib/api';
 import Header from '@/components/dashboard/Header';
 import StatusBadge from '@/components/dashboard/StatusBadge';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { MessageSquare, BarChart, Users, QrCode, X, Loader2, Send, ArrowLeft } from 'lucide-react';
+import { MessageSquare, QrCode, Loader2, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
 
@@ -125,7 +124,7 @@ export default function SessionDetailsPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {session.is_active && (
+              {session.status === 'connected' && (
                 <Button 
                   asChild
                   className="bg-[#25D366] hover:bg-[#128C7E]"
@@ -136,7 +135,7 @@ export default function SessionDetailsPage() {
                   </Link>
                 </Button>
               )}
-              {session.is_active! && (
+              {session.status !== 'connected' && (
                 <Button
                   asChild
                   className="bg-[#25D366] hover:bg-[#128C7E]"

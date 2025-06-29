@@ -78,60 +78,119 @@ export default function SessionsPage() {
     try {
       const session = await createSession(token!);
   
-      // Wait 5 seconds before first QR attempt
-      await new Promise((resolve) => setTimeout(resolve, 12000));
+      // Wait 5 seconds before first status check
+      await new Promise((resolve) => setTimeout(resolve, 5000));
   
-      
-      let qrResponse;
-      let attempts = 0;
-      const maxAttempts = 3;
-
-      while (attempts < maxAttempts) {
-        try {
-          qrResponse = await getQRCode(session.id, session.name, token!);
-          break; // Success, exit loop
-        } catch (err) {
-          attempts++;
-          console.warn(`QR fetch attempt ${attempts} failed.`);
-          if (attempts < maxAttempts) {
-            await new Promise((resolve) => setTimeout(resolve, 8000)); // wait 3s before retry
-          } else {
-            throw new Error('Failed to fetch QR code after 3 attempts');
+      // Poll session status and handle QR code generation
+      const pollSessionStatus = async () => {
+        let statusAttempts = 0;
+        const maxStatusAttempts = 3;
+  
+        while (statusAttempts < maxStatusAttempts) {
+          try {
+            const status = await getSessionStatus(session.id, token!);
+            console.log(`Session status: ${status}`);
+  
+            if (status === 'qr_generated') {
+              try {
+                const qrResponse = await getQRCode(session.id, token!);
+                setQrCode(qrResponse ?? null);
+                setShowQrModal(true);
+                
+                toast({
+                  title: 'Session created',
+                  description: 'Scan the QR code to connect your WhatsApp',
+                });
+              } catch (qrError) {
+                console.error('Error fetching QR code:', qrError);
+                toast({
+                  variant: 'destructive',
+                  title: 'Error',
+                  description: 'Failed to fetch QR code',
+                });
+              }
+              break; // Exit status polling loop
+            } else if (status === 'connected') {
+              setShowQrModal(false);
+              toast({
+                title: 'Connected',
+                description: 'WhatsApp session connected successfully',
+              });
+              break; // Exit status polling loop
+            } else if (status === 'auth_failed') {
+              setShowQrModal(false);
+              toast({
+                variant: 'destructive',
+                title: 'Authentication Failed',
+                description: 'WhatsApp authentication failed. Please try again.',
+              });
+              break; // Exit status polling loop
+            } else if (status === 'initializing') {
+              // Continue polling for initializing status
+              statusAttempts++;
+              if (statusAttempts < maxStatusAttempts) {
+                await new Promise((resolve) => setTimeout(resolve, 10000)); 
+              }
+            }
+          } catch (err) {
+            statusAttempts++;
+            console.warn(`Status check attempt ${statusAttempts} failed:`, err);
+            
+            if (statusAttempts < maxStatusAttempts) {
+              await new Promise((resolve) => setTimeout(resolve, 10000)); 
+            } else {
+              throw new Error('Failed to check session status after 3 attempts');
+            }
           }
         }
-      }
-
   
-      setQrCode(qrResponse ?? null);
-      setShowQrModal(true);
+        // If we've exhausted all attempts and still initializing, show error
+        if (statusAttempts >= maxStatusAttempts) {
+          toast({
+            variant: 'destructive',
+            title: 'Session Timeout',
+            description: 'Session is taking too long to initialize. Please try again.',
+          });
+        }
+      };
   
-      toast({
-        title: 'Session created',
-        description: 'Scan the QR code to connect your WhatsApp',
-      });
-  
-      setSessions((prev) => [...prev, session]);
-  
-      // Poll getSessionStatus until true
-      const pollSessionStatus = async () => {
+      // Start continuous monitoring for status changes after QR is shown
+      const monitorSessionStatus = async () => {
         try {
-          const isConnected = await getSessionStatus(session.id, token!);
-          if (isConnected === true) {
+          const status = await getSessionStatus(session.id, token!);
+          
+          if (status === 'connected') {
             setShowQrModal(false);
             toast({
               title: 'Connected',
               description: 'WhatsApp session connected successfully',
             });
-          } else {
-            setTimeout(pollSessionStatus, 5000); // poll again in 2s
+          } else if (status === 'auth_failed') {
+            setShowQrModal(false);
+            toast({
+              variant: 'destructive',
+              title: 'Authentication Failed',
+              description: 'WhatsApp authentication failed. Please try again.',
+            });
+          } else if (status === 'qr_generated') {
+            // Continue monitoring if QR is still active
+            setTimeout(monitorSessionStatus, 5000);
           }
         } catch (err) {
-          console.error('Error polling session status:', err);
-          setTimeout(pollSessionStatus, 5000); // retry even on failure
+          console.error('Error monitoring session status:', err);
+          // Continue monitoring even on error
+          setTimeout(monitorSessionStatus, 5000);
         }
       };
   
-      pollSessionStatus();
+      // Start initial status polling
+      await pollSessionStatus();
+      
+      // Start continuous monitoring after initial polling
+      monitorSessionStatus();
+  
+      setSessions((prev) => [...prev, session]);
+  
     } catch (error) {
       console.error('Error creating session:', error);
       toast({
@@ -143,7 +202,6 @@ export default function SessionsPage() {
       setIsCreating(false);
     }
   };
-  
 
   const handleDeleteSession = async (id: number) => {
     try {

@@ -37,7 +37,7 @@ def get_whatsapp_session(db: Session, session_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.id == session_id).first()
 
 def get_whatsapp_sessions(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.is_active== True).offset(skip).limit(limit).all()
+    return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.status== 'connected').offset(skip).limit(limit).all()
 
 def get_user_whatsapp_sessions(db: Session, user_id: int):
     return db.query(models.WhatsAppSession).filter(models.WhatsAppSession.user_id == user_id).all()
@@ -85,11 +85,28 @@ def get_contact(db: Session, contact_id: int):
 def get_contacts(db: Session, skip: int = 0, limit: int = 100):
     return db.query(models.Contact).order_by(models.Contact.updated_at.desc()).offset(skip).limit(limit).all()
 
-def get_user_contacts(db: Session, user_id: int):
-    return db.query(models.Contact).filter(models.Contact.user_id == user_id).order_by(models.Contact.updated_at.desc()).all()
+def get_user_contacts_for_onwer(db: Session, owner_phone: str):
+    users = get_collaborators(db=db,owner_phone=owner_phone)
+    user_ids = [user.id for user in users]
+    print(user_ids)
+    return (db.query(models.Message)
+            .join(models.WhatsAppSession)
+            .filter(models.WhatsAppSession.user_id.in_(user_ids))
+            .filter(models.Message.is_group_msg == False)
+            .filter(models.Message.from_me == False)
+            .distinct(models.Message.from_number)
+            .order_by(models.Message.from_number, models.Message.created_at.desc())
+            .all())
 
-def get_collaburator_conrtacts(db: Session, onwer_phone_number:str):
-    return db.query(models.Contact).join(models.User).filter(models.User.owner_whatsapp_number == onwer_phone_number).all()
+def get_user_contacts_for_collaburator(db: Session, user_id:str):
+    return (db.query(models.Message)
+        .join(models.WhatsAppSession)
+        .filter(models.WhatsAppSession.user_id == user_id)
+        .filter(models.Message.is_group_msg == False)
+        .filter(models.Message.from_me == False)
+        .distinct(models.Message.from_number)
+        .order_by(models.Message.from_number, models.Message.created_at.desc())
+        .all())
 
 def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
     db_contact = models.Contact(
@@ -141,3 +158,13 @@ def bulk_insert_contacts(db: Session, contacts: List[schemas.ContactCreate], ses
         db.commit()
 
     return new_contacts
+
+from sqlalchemy import func
+def get_session_messages(db: Session,session_id: int, skip: int = 0, limit: int = 500):
+    return (
+        db.query(models.Message)
+        .filter(models.Message.session_id == session_id)
+        .order_by(func.datetime(models.Message.created_at).desc())
+        .offset(skip).limit(limit).all()
+    )
+    # return db.query(models.Message).filter(models.Message.session_id == session_id).order_by(models.Message.created_at.desc()).offset(skip).limit(limit).all()

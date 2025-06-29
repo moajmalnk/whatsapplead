@@ -26,13 +26,36 @@ class WhatsAppSession(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     name = Column(String, index=True)
-    is_active = Column(Boolean, default=True)
+    status = Column(String, default='disconnected')
     last_connected = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     user = relationship("User", back_populates="whatsapp_sessions")
     contacts = relationship("Contact", back_populates="session", cascade="all, delete-orphan")
+    messages = relationship("Message", back_populates="session", cascade="all, delete-orphan")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(Integer, ForeignKey("whatsapp_sessions.id"), nullable=False)
+    message_id = Column(String, nullable=False)
+    from_number = Column(String, nullable=False)
+    to_number = Column(String, nullable=False)
+    body = Column(Text)
+    type = Column(String, nullable=False)
+    timestamp = Column(Integer, nullable=False)
+    is_group_msg = Column(Boolean, default=False)
+    group_name = Column(String)
+    sender_name = Column(String)
+    media_path = Column(String)
+    from_me = Column(Boolean, default=False)
+    direction = Column(String, default="received")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    session = relationship("WhatsAppSession", back_populates="messages", passive_deletes=True)
 
 class Contact(Base):
     __tablename__ = "contacts"

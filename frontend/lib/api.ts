@@ -1,6 +1,20 @@
 import { Session, Collaborator, Contact, ChatSession } from './utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const JS_API_URL = process.env.NEXT_PUBLIC_REAL_API_URL || 'http://localhost:4000';
+
+export function createMessageStream(sessionId: string, token: string): EventSource {
+  const eventSource = new EventSource(
+    `${JS_API_URL}/api/sessions/${sessionId}/stream`
+  );
+  
+  // Optional: Add error handling
+  eventSource.onerror = (error) => {
+    console.error('EventSource error:', error);
+  };
+
+  return eventSource;
+}
 
 // Authentication API calls
 export async function login(email: string, password: string) {
@@ -76,25 +90,25 @@ export async function getSession(id: number, token: string): Promise<Session> {
 }
 
 
-export function buildSessionUrl(sessionId: number, username: string,token:string) {
-  if (!token) {
-    throw new Error("Authentication token is missing.");
-  }
+// export function buildSessionUrl(sessionId: number, username: string,token:string) {
+//   if (!token) {
+//     throw new Error("Authentication token is missing.");
+//   }
 
-  const baseUrl = `${API_URL}/sessions/${sessionId}_${username}/open`;
-  const url = `${baseUrl}?token=${encodeURIComponent(token)}`;
-  return url;
-}
+//   const baseUrl = `${API_URL}/sessions/${sessionId}_${username}/open`;
+//   const url = `${baseUrl}?token=${encodeURIComponent(token)}`;
+//   return url;
+// }
 
 export async function createSession(token: string, session_id: number = 0): Promise<Session> {
-  const response = await fetch(`${API_URL}/sessions`, {
+  const response = await fetch(`${JS_API_URL}/api/sessions`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      session_id,
+      sessionId: session_id,  
     }),
   });
 
@@ -185,8 +199,8 @@ export async function assignSession(collaboratorId: string, sessionId: string, t
 }
 
 // QR Code handling
-export async function getQRCode(sessionId: number,sessionName:string, token: string): Promise<string> {
-  const response = await fetch(`${API_URL}/sessions/${sessionId}/${sessionName}/qr`, {
+export async function getQRCode(sessionId: number, token: string): Promise<string> {
+  const response = await fetch(`${JS_API_URL}/api/sessions/${sessionId}/qr`, {
     headers: {
       'Authorization': `Bearer ${token}`,
     },
@@ -200,7 +214,7 @@ export async function getQRCode(sessionId: number,sessionName:string, token: str
   return data.qr_code;
 }
 
-export async function getSessionStatus(sessionId: number, token: string): Promise<boolean> {
+export async function getSessionStatus(sessionId: number, token: string): Promise<string> {
   const response = await fetch(`${API_URL}/sessions/${sessionId}/status`, {
     method: 'GET',
     headers: {
@@ -212,7 +226,7 @@ export async function getSessionStatus(sessionId: number, token: string): Promis
     throw new Error('Failed to connect session');
   }
   const data = await response.json();
-  return data.status === true;
+  return data.status
 }
 
 export async function connectSession(sessionId: number, token: string): Promise<void> {
@@ -270,4 +284,33 @@ export async function getContacts(token: string): Promise<[Contact]> {
   const data = await response.json();
   console.log('Fetched contacts:', data); 
   return data;
+}
+
+
+export async function getAllMessages(sessionId: string, skip = 0, limit = 500) {
+  try {
+    const res = await fetch(
+      `${API_URL}/messages?session_id=${sessionId}&skip=${skip}&limit=${limit}`,
+      {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(`Failed to fetch messages: ${res.statusText}`);
+    }
+
+    const data = await res.json();
+    return data;
+  } catch (error: any) {
+    console.error('Error fetching messages:', error.message);
+    return null;
+  }
+}
+
+export function getMedia(media: string): string {
+  return `${API_URL}/media/${media}`;
 }
