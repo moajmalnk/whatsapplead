@@ -4,7 +4,7 @@ from sqlalchemy.orm import sessionmaker
 import os
 
 # Use environment variable for database URL or default to SQLite
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./listener/app.db")
 
 # Create SQLAlchemy engine
 if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):

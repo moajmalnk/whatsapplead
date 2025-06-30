@@ -110,11 +110,11 @@ class Message(BaseModel):
     body: Optional[str] = None
     type: str
     timestamp: int
-    is_group_msg: Optional[bool] = False
+    is_group_msg: Optional[int] = 0
     group_name: Optional[str] = None
     sender_name: Optional[str] = None
     media_path: Optional[str] = None
-    from_me: Optional[bool] = False
+    from_me: Optional[int] = 0
     direction: Optional[str] = "received"
     created_at: Optional[datetime] = None
 

@@ -143,6 +143,7 @@ def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)
     else:
         # Collaborators can only see contacts they've added
         contacts = crud.get_user_contacts_for_collaburator(db, current_user.id)
+    
     return yeild_contact(contacts)
 
 @app.get("/messages/", response_model=List[schemas.Message])

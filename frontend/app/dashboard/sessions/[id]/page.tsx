@@ -179,90 +179,104 @@ export default function SessionChatsPage() {
   };
 
   // Group messages into conversations
-  const updateConversations = (allMessages: Message[]) => {
-    const conversationMap = new Map<string, ChatConversation>();
+const updateConversations = (allMessages: Message[]) => {
+  const conversationMap = new Map<string, ChatConversation>();
 
-    allMessages.forEach(message => {
-      let conversationId: string;
-      let conversationName: string;
-      let isGroup: boolean;
+  allMessages.forEach(message => {
+    let conversationId: string;
+    let conversationName: string;
+    let isGroup: boolean;
 
-      
-      if (message.is_group_msg === 1) {
-        // Group message - use group_name as conversation_id and name
-        conversationId = message.group_name || message.from_number;
-        conversationName = message.group_name || 'Unknown Group';
-        isGroup = true;
+    if (message.is_group_msg === 1) {
+      // Group message - use the group identifier from from_number for WhatsApp groups
+      // WhatsApp group IDs typically end with @g.us
+      conversationId = message.from_number; // This is actually the group ID
+      conversationName = message.group_name || 'Unknown Group';
+      isGroup = true;
+    } else {
+      // Individual message - use from_number/to_number based on direction
+      if (message.from_me === 1) {
+        // Sent message - conversation is with the recipient
+        conversationId = message.to_number;
+        conversationName = message.group_name || message.to_number; // Could be enhanced with contact name lookup
       } else {
-        // Individual message - use from_number/to_number based on direction
-        if (message.from_me === 1) {
-          // Sent message - conversation is with the recipient
-          conversationId = message.to_number;
-          conversationName = message.group_name || message.to_number; // Could be enhanced with contact name lookup
-        } else {
-          // Received message - conversation is with the sender
-          conversationId = message.from_number;
-          conversationName = message.sender_name || message.group_name || message.from_number;
-        }
-        isGroup = false;
+        // Received message - conversation is with the sender
+        conversationId = message.from_number;
+        conversationName = message.sender_name || message.group_name || message.from_number;
       }
+      isGroup = false;
+    }
 
-      if (!conversationMap.has(conversationId)) {
-        conversationMap.set(conversationId, {
-          conversation_id: conversationId,
-          name: conversationName,
-          last_message_time: '',
-          unread_count: 0,
-          messages: [],
-          is_group: isGroup,
-          has_new_messages: false
-        });
-      }
+    // Create conversation if it doesn't exist
+    if (!conversationMap.has(conversationId)) {
+      conversationMap.set(conversationId, {
+        conversation_id: conversationId,
+        name: conversationName,
+        last_message_time: '',
+        unread_count: 0,
+        messages: [],
+        is_group: isGroup,
+        has_new_messages: false
+      });
+    }
 
-      const conversation = conversationMap.get(conversationId)!;
+    const conversation = conversationMap.get(conversationId)!;
+    
+    // Update conversation name if we have a better one
+    // For groups, prefer group_name, for individuals prefer sender_name
+    if (isGroup && message.group_name) {
+      conversation.name = message.group_name;
+    } else if (!isGroup && message.sender_name && message.from_me === 0) {
+      conversation.name = message.sender_name;
+    }
+    
+    // Add message if not already exists (prevent duplicates)
+    const messageExists = conversation.messages.some(msg => msg.message_id === message.message_id);
+    if (!messageExists) {
+      conversation.messages.push(message);
+    }
+  });
+
+  // Process each conversation
+  const conversations = Array.from(conversationMap.values()).map(conversation => {
+    // Sort messages by timestamp (oldest first)
+    conversation.messages.sort((a, b) => a.timestamp - b.timestamp);
+    
+    // Set last message and time
+    if (conversation.messages.length > 0) {
+      const lastMessage = conversation.messages[conversation.messages.length - 1];
+      conversation.last_message = lastMessage;
+      conversation.last_message_time = new Date(lastMessage.timestamp * 1000).toLocaleString();
       
-      // Add message if not already exists
-      const messageExists = conversation.messages.some(msg => msg.message_id === message.message_id);
-      if (!messageExists) {
-        conversation.messages.push(message);
-      }
-    });
+      // Check if conversation has new messages
+      conversation.has_new_messages = hasLoadedInitial && conversation.messages.some(msg => 
+        newMessageIds.has(msg.message_id)
+      );
+    }
 
-    // Process each conversation
-    const conversations = Array.from(conversationMap.values()).map(conversation => {
-      // Sort messages by timestamp
-      conversation.messages.sort((a, b) => a.timestamp - b.timestamp);
-      
-      // Set last message and time
-      if (conversation.messages.length > 0) {
-        const lastMessage = conversation.messages[conversation.messages.length - 1];
-        conversation.last_message = lastMessage;
-        conversation.last_message_time = new Date(lastMessage.timestamp * 1000).toLocaleString();
-        
-        // Check if conversation has new messages (only count messages received after initial load)
-        conversation.has_new_messages = hasLoadedInitial && conversation.messages.some(msg => 
-          newMessageIds.has(msg.message_id)
-        );
-      }
+    // Calculate unread count (received messages that are new)
+    // For groups: count new messages from others
+    // For individuals: count new messages from the other person
+    if (hasLoadedInitial) {
+      conversation.unread_count = conversation.messages.filter(msg => 
+        msg.from_me === 0 && newMessageIds.has(msg.message_id)
+      ).length;
+    } else {
+      conversation.unread_count = 0;
+    }
 
-      // Calculate unread count (received messages that are not from me)
-      // Only count as unread if they're new messages (after initial load)
-      conversation.unread_count = hasLoadedInitial 
-        ? conversation.messages.filter(msg => msg.from_me === 0 && newMessageIds.has(msg.message_id)).length
-        : 0;
+    return conversation;
+  });
 
-      return conversation;
-    });
+  // Sort conversations by last message time (most recent first)
+  conversations.sort((a, b) => {
+    const timeA = a.messages.length > 0 ? a.messages[a.messages.length - 1].timestamp : 0;
+    const timeB = b.messages.length > 0 ? b.messages[b.messages.length - 1].timestamp : 0;
+    return timeB - timeA;
+  });
 
-    // Sort conversations by last message time
-    conversations.sort((a, b) => {
-      const timeA = a.messages.length > 0 ? a.messages[a.messages.length - 1].timestamp : 0;
-      const timeB = b.messages.length > 0 ? b.messages[b.messages.length - 1].timestamp : 0;
-      return timeB - timeA;
-    });
-
-    setConversations(conversations);
-  };
+  setConversations(conversations);
+};
 
   // Update conversations whenever messages change
   useEffect(() => {

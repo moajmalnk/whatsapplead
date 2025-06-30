@@ -24,7 +24,7 @@ const sessionStatus = sessionManager.getSessionStatus();
 const qrCodes = sessionManager.getQrCodes();
 
 // Initialize SQLite database
-const db = new sqlite3.Database('/Users/ashique/Playground/WhatsappLeadCollector/backend/app.db');
+const db = new sqlite3.Database('app.db');
 
 // Ensure media directories exist
 async function ensureDirectoryExists(dirPath) {

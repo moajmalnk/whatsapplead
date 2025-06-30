@@ -100,11 +100,11 @@ def get_user_contacts_for_onwer(db: Session, owner_phone: str):
 
 def get_user_contacts_for_collaburator(db: Session, user_id:str):
     return (db.query(models.Message)
-        .join(models.WhatsAppSession)
-        .filter(models.WhatsAppSession.user_id == user_id)
         .filter(models.Message.is_group_msg == False)
         .filter(models.Message.from_me == False)
         .distinct(models.Message.from_number)
+        .join(models.WhatsAppSession)
+        .filter(models.WhatsAppSession.user_id == user_id)
         .order_by(models.Message.from_number, models.Message.created_at.desc())
         .all())
 

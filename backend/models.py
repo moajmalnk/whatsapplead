@@ -47,11 +47,11 @@ class Message(Base):
     body = Column(Text)
     type = Column(String, nullable=False)
     timestamp = Column(Integer, nullable=False)
-    is_group_msg = Column(Boolean, default=False)
+    is_group_msg = Column(Integer, default=0)
     group_name = Column(String)
     sender_name = Column(String)
     media_path = Column(String)
-    from_me = Column(Boolean, default=False)
+    from_me = Column(Integer, default=0)
     direction = Column(String, default="received")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

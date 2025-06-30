@@ -12,7 +12,3 @@ frontend
 
 
 TODO List
-
-
-
-
