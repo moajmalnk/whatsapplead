@@ -59,7 +59,7 @@ export default function SessionCard({
       // Retry logic for QR code fetching
       while (attempts < maxAttempts) {
         try {
-          qrResponse = await getQRCode(session.id, session.name, token!);
+          qrResponse = await getQRCode(session.id, token!);
           break; // Success, exit loop
         } catch (err) {
           attempts++;

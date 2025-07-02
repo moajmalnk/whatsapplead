@@ -9,6 +9,8 @@ frontend
  - pm2 delete nextjs-app
  - pm2 stop nextjs-app
 
-
-
+listener
+ - locally PORT=4000 npm start
+ - - pm2 start "PORT=4000 npm start" --name listener-app
+ 
 TODO List

@@ -183,36 +183,74 @@ async function createSession(sessionId,currentUser, sessionName = null) {
 // Create new session
 app.post('/api/sessions', authenticateJWT, async (req, res) => {
     try {
-        const { sessionId } = req.body;
+        const currentUser = req.user?.user_id;
+        const userName = req.user?.user_name || 'unknown';
+        const sessionName = `${currentUser}_web_${userName}_session`;
+        const status = 'initializing';
 
-        if (sessionId === undefined || sessionId === null) {
-            return res.status(400).json({ error: 'sessionId is required' });
-        }
+        // Check if a session already exists for this user
+        const selectQuery = `
+            SELECT id, user_id, name, status 
+            FROM whatsapp_sessions 
+            WHERE user_id = ?
+        `;
 
-        const currentUser = req.user?.user_id; // Retrieved from JWT
-        const sessionName = `${currentUser}_web_${req.user?.user_name}`
+        db.get(selectQuery, [currentUser], (err, row) => {
+            if (err) {
+                console.error('DB Select Error:', err);
+                return res.status(500).json({ error: 'Database error during select' });
+            }
 
-        // Insert session into database
-        db.run(
-            'INSERT OR REPLACE INTO whatsapp_sessions (id,user_id, name, status) VALUES (?, ?, ?, ?)',
-            [sessionId,currentUser, sessionName || sessionId, 'initializing']
-        );
-        createSession(sessionId, currentUser, sessionName).catch(console.error);
+            if (row) {
+                // Session already exists — return it
+                createSession(row.id, currentUser, sessionName).catch(console.error);
 
-        return res.json({ 
-            success: true, 
-            message: 'Session created successfully',
-            id: sessionId,
-            name: sessionName,
-            status: 'initializing',
-            user_id: currentUser,
-            createdBy: currentUser
+                return res.json({
+                    success: true,
+                    message: 'Session already exists',
+                    id: row.id,
+                    name: row.name,
+                    status: row.status,
+                    user_id: row.user_id,
+                    createdBy: row.user_id
+                });
+            }
+
+            // No session found, insert new one
+            const insertQuery = `
+                INSERT INTO whatsapp_sessions (user_id, name, status)
+                VALUES (?, ?, ?)
+            `;
+
+            db.run(insertQuery, [currentUser, sessionName, status], function (insertErr) {
+                if (insertErr) {
+                    console.error('DB Insert Error:', insertErr);
+                    return res.status(500).json({ error: 'Database error during insert' });
+                }
+
+                const sessionId = this.lastID;
+
+                // Trigger session creation logic
+                createSession(sessionId, currentUser, sessionName).catch(console.error);
+
+                return res.json({
+                    success: true,
+                    message: 'Session created successfully',
+                    id: sessionId,
+                    name: sessionName,
+                    status,
+                    user_id: currentUser,
+                    createdBy: currentUser
+                });
+            });
         });
-        
+
     } catch (error) {
-        res.status(400).json({ error: error.message });
+        console.error('Unexpected Error:', error);
+        res.status(500).json({ error: error.message });
     }
 });
+
 
 // Get QR code for session
 app.get('/api/sessions/:sessionId/qr',authenticateJWT, (req, res) => {

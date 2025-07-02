@@ -5,7 +5,17 @@ from pydantic import BaseModel
 # User schemas
 class SessionCreateRequest(BaseModel):
     session_id: int = 0
-    
+
+class SessionResponse(BaseModel):
+    name: str
+    user_id: int
+    id: int
+    status: str
+    last_connected: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at:Optional[datetime] = None
+  
+
 class UserBase(BaseModel):
     whatsapp_number: int
     owner_whatsapp_number :Optional[str] = None

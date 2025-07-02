@@ -102,15 +102,19 @@ def get_whatsapp_qrcode(session_id:int,db: Session = Depends(get_db)):
     except Exception as e:
         return {"status": 'auth_failed'}
     
-# @app.get("/sessions/{session_id}/connect",response_model=List[schemas.Conversation])
-# async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
-#     db_session = crud.get_whatsapp_session(db,session_id=session_id) 
+@app.post("/sessions/{session_id}/connect",response_model=schemas.SessionResponse)
+async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
+    db_session = crud.get_whatsapp_session(db,session_id=session_id) 
 
-#     scraper = WhatsAppScraper(headless=False, session_dir=f"sessions/{db_session.id}_{db_session.name}")
-#     await scraper.setup_browser()
-#     chats = await scraper.scrape_all_chats(limit_hours=6)
-#     await scraper.close()
-#     return chats
+    return {
+        "name": db_session.name,
+        "user_id": db_session.user_id,
+        "id": db_session.id,
+        "status": db_session.status,
+        "last_connected": db_session.last_connected,
+        "created_at":db_session.created_at,
+        "updated_at": db_session.updated_at
+    }
 
 @app.delete("/sessions/{session_id}/delete")
 async def delete_session(session_id:int, db: Session = Depends(get_db)):

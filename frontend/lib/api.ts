@@ -106,10 +106,7 @@ export async function createSession(token: string, session_id: number = 0): Prom
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      sessionId: session_id,  
-    }),
+    }
   });
 
   if (!response.ok) {

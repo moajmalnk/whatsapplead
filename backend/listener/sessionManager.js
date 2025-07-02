@@ -51,7 +51,7 @@ function setupClientEventListeners(client, sessionId, user_id, sessionName) {
     // QR Code generation
     client.on('qr', async (qr) => {
         console.log(`QR Code generated for session: ${sessionName}`);
-        updateSessionStatus(sessionId, user_id, sessionName, 'qr_generated');
+        updateSessionStatus(sessionId, user_id, sessionName, 'disconnected');
         try {
             const qrCodeDataURL = await qrcode.toDataURL(qr);
             qrCodes.set(String(sessionId), qrCodeDataURL);
