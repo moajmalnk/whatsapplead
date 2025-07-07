@@ -309,5 +309,5 @@ export async function getAllMessages(sessionId: string, skip = 0, limit = 500) {
 }
 
 export function getMedia(media: string): string {
-  return `${API_URL}/media/${media}`;
+  return `${API_URL}/api/media/${media}`;
 }

@@ -46,35 +46,53 @@ sessionManager.initializeSessionManager({
 
 // Save message to database
 async function saveMessage(sessionId, msg, mediaPath = null) {
-    const stmt = db.prepare(`
-        INSERT OR IGNORE INTO messages (
-            session_id, message_id, from_number, to_number, body, type, 
-            timestamp, is_group_msg, group_name, sender_name, media_path, from_me, direction
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    
-    const direction = msg.fromMe ? 'sent' : 'received';
-    const contact = await msg.getContact();
-    const chat = await msg.getChat()
+    try {
+        const stmt = db.prepare(`
+            INSERT OR IGNORE INTO messages (
+                session_id, message_id, from_number, to_number, body, type, 
+                timestamp, is_group_msg, group_name, sender_name, media_path, from_me, direction
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
 
-    stmt.run(
-        sessionId,                                  // session_id
-        msg.id._serialized,                         // message_id
-        msg.from.replace('@c.us', '').replace('@g.us', ''),  // from_number
-        msg.to.replace('@c.us', '').replace('@g.us', ''),     // to_number
-        msg.body || '',                             // body
-        msg.type,                                   // message_type
-        msg.timestamp,                              // timestamp
-        msg.from.includes('@g.us') ? 1 : 0,         // is_group_msg
-        chat.name,                                  // group_name
-        contact.name || contact.pushname || contact.number, // sender_name
-        mediaPath,                                  // media_path
-        msg.fromMe ? 1 : 0,                         // from_me
-        direction                                   // direction
-    );
-    
-    stmt.finalize();
+        const direction = msg.fromMe ? 'sent' : 'received';
+
+        let contact, chat;
+        try {
+            contact = await msg.getContact();
+            chat = await msg.getChat();
+        } catch (err) {
+            console.error('Error fetching contact or chat:', err);
+            contact = { name: '', pushname: '', number: '' };
+            chat = { name: '' };
+        }
+
+        stmt.run(
+            sessionId,
+            msg.id._serialized,
+            msg.from.replace('@c.us', '').replace('@g.us', ''),
+            msg.to.replace('@c.us', '').replace('@g.us', ''),
+            msg.body || '',
+            msg.type,
+            msg.timestamp,
+            msg.from.includes('@g.us') ? 1 : 0,
+            chat.name,
+            contact.name || contact.pushname || contact.number,
+            mediaPath,
+            msg.fromMe ? 1 : 0,
+            direction,
+            (err) => {
+                if (err) {
+                    console.error('Error inserting message:', err);
+                }
+            }
+        );
+
+        stmt.finalize();
+    } catch (err) {
+        console.error('Unexpected error in saveMessage:', err);
+    }
 }
+
 
 // Update session status in database
 function updateSessionStatus(sessionId,user_id,name, status) {
@@ -184,7 +202,8 @@ async function createSession(sessionId,currentUser, sessionName = null) {
 app.post('/api/sessions', authenticateJWT, async (req, res) => {
     try {
         const currentUser = req.user?.user_id;
-        const userName = req.user?.user_name || 'unknown';
+        const rawUserName = req.user?.user_name || 'unknown';
+        const userName = rawUserName.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^\w\-]/g, '');
         const sessionName = `${currentUser}_web_${userName}_session`;
         const status = 'initializing';
 
@@ -240,6 +259,7 @@ app.post('/api/sessions', authenticateJWT, async (req, res) => {
                     name: sessionName,
                     status,
                     user_id: currentUser,
+                    user_name: rawUserName,
                     createdBy: currentUser
                 });
             });
@@ -350,7 +370,7 @@ app.get('/api/sessions/:sessionId/stream', async (req, res) => {
             });
         });
         if (sessionData) sessionName = sessionData.name;
-        console.log("session name ",sessionName)
+        
     } catch (error) {
         console.error('Error fetching session from database:', error);
         // Continue with sessionId as fallback

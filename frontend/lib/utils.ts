@@ -20,6 +20,7 @@ export type Session = {
   name: string;
   status: string;
   user_id: number;
+  user: User;
   last_connected: string;
   created_at: string;
   updated_at: string;

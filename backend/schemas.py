@@ -1,6 +1,6 @@
 from typing import List, Optional
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel,validator
 
 # User schemas
 class SessionCreateRequest(BaseModel):
@@ -11,6 +11,7 @@ class SessionResponse(BaseModel):
     user_id: int
     id: int
     status: str
+    user_name: str
     last_connected: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at:Optional[datetime] = None
@@ -43,6 +44,7 @@ class WhatsAppSession(WhatsAppSessionBase):
     id: int
     status: str
     last_connected: Optional[datetime] = None
+    user: Optional[User] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

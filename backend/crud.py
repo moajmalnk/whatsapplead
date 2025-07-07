@@ -88,25 +88,53 @@ def get_contacts(db: Session, skip: int = 0, limit: int = 100):
 def get_user_contacts_for_onwer(db: Session, owner_phone: str):
     users = get_collaborators(db=db,owner_phone=owner_phone)
     user_ids = [user.id for user in users]
-    print(user_ids)
-    return (db.query(models.Message)
-            .join(models.WhatsAppSession)
+    messages =  (db.query(models.Message, models.User.full_name)
+            .join(models.WhatsAppSession, models.Message.session_id == models.WhatsAppSession.id)
+            .join(models.User, models.WhatsAppSession.user_id == models.User.id)
             .filter(models.WhatsAppSession.user_id.in_(user_ids))
             .filter(models.Message.is_group_msg == False)
             .filter(models.Message.from_me == False)
             .distinct(models.Message.from_number)
             .order_by(models.Message.from_number, models.Message.created_at.desc())
             .all())
+    
+    unique_contacts = {}
+    for message, full_name in messages:
+        if message.from_number not in unique_contacts:
+            unique_contacts[message.from_number] = [message,full_name]
 
-def get_user_contacts_for_collaburator(db: Session, user_id:str):
-    return (db.query(models.Message)
-        .filter(models.Message.is_group_msg == False)
-        .filter(models.Message.from_me == False)
-        .distinct(models.Message.from_number)
-        .join(models.WhatsAppSession)
-        .filter(models.WhatsAppSession.user_id == user_id)
-        .order_by(models.Message.from_number, models.Message.created_at.desc())
-        .all())
+    return list(unique_contacts.values())
+
+# def get_user_contacts_for_collaburator(db: Session, user_id:str):
+#     return (db.query(models.Message)
+#         .filter(models.Message.is_group_msg == False)
+#         .filter(models.Message.from_me == False)
+#         .distinct(models.Message.from_number)
+#         .join(models.WhatsAppSession)
+#         .filter(models.WhatsAppSession.user_id == user_id)
+#         .order_by(models.Message.from_number, models.Message.created_at.desc())
+#         .all())
+def get_user_contacts_for_collaborator(db: Session, user_id: str):
+    # Fetch all relevant messages along with the user full_name
+    results = (
+        db.query(models.Message, models.User.full_name)
+            .join(models.WhatsAppSession, models.Message.session_id == models.WhatsAppSession.id)
+            .join(models.User, models.WhatsAppSession.user_id == models.User.id)
+            .filter(models.WhatsAppSession.user_id == user_id)
+            .filter(models.Message.is_group_msg == False)
+            .filter(models.Message.from_me == False)
+            .order_by(models.Message.created_at.desc())  # Latest messages first
+            .all()
+    )
+
+    # Extract unique contacts based on from_number
+    unique_contacts = {}
+    for message, full_name in results:
+        if message.from_number not in unique_contacts:
+            unique_contacts[message.from_number] = [message, full_name]
+
+    return list(unique_contacts.values())
+
 
 def create_contact(db: Session, contact: schemas.ContactCreate, user_id: int):
     db_contact = models.Contact(

@@ -103,7 +103,7 @@ def get_whatsapp_qrcode(session_id:int,db: Session = Depends(get_db)):
         return {"status": 'auth_failed'}
     
 @app.post("/sessions/{session_id}/connect",response_model=schemas.SessionResponse)
-async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
+async def get_whatsapp_session(session_id:int, db: Session = Depends(get_db)):
     db_session = crud.get_whatsapp_session(db,session_id=session_id) 
 
     return {
@@ -111,6 +111,7 @@ async def get_whatsapp_chat(session_id:int, db: Session = Depends(get_db)):
         "user_id": db_session.user_id,
         "id": db_session.id,
         "status": db_session.status,
+        "user_name": db_session.user.full_name,
         "last_connected": db_session.last_connected,
         "created_at":db_session.created_at,
         "updated_at": db_session.updated_at
@@ -131,13 +132,13 @@ async def delete_session(session_id:int, db: Session = Depends(get_db)):
 def yeild_contact(contacts):
     return [
         schemas.Contact(
-            user="not fetched",
+            user=name,
             session=db_contact.session.name, 
             name=db_contact.group_name,
             phone_number=db_contact.from_number,
             whatsapp_id=db_contact.message_id,
             message_time=db_contact.created_at.strftime("%m/%d/%Y, %H:%M:%S")
-        ) for db_contact in contacts]
+        ) for db_contact,name in contacts]
 
 @app.get("/contacts/", response_model=List[schemas.Contact])
 def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.get_current_active_user)):
@@ -146,7 +147,7 @@ def read_contacts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)
         contacts = crud.get_user_contacts_for_onwer(db, current_user.whatsapp_number)
     else:
         # Collaborators can only see contacts they've added
-        contacts = crud.get_user_contacts_for_collaburator(db, current_user.id)
+        contacts = crud.get_user_contacts_for_collaborator(db, current_user.id)
     
     return yeild_contact(contacts)
 
@@ -156,7 +157,7 @@ def get_messages(session_id:int, skip: int = 0, limit: int = 100, db: Session = 
     return messages
 
 
-@app.get("/media/{media_path:path}")
+@app.get("/api/media/{media_path:path}")
 def serve_media_file(media_path: str):
     # Decode URL-encoded path and join safely
     if not media_path:

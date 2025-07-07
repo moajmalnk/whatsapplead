@@ -9,6 +9,7 @@ import { register as registerUser } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -55,6 +56,8 @@ export default function RegisterForm() {
   const { login } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     register,
@@ -164,32 +167,52 @@ export default function RegisterForm() {
           )}
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            disabled={isLoading}
-            {...register('password')}
-          />
-          {errors.password && (
-            <p className="text-sm text-red-500">{errors.password.message}</p>
-          )}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="confirmPassword">Confirm Password</Label>
-          <Input
-            id="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            disabled={isLoading}
-            {...register('confirmPassword')}
-          />
-          {errors.confirmPassword && (
-            <p className="text-sm text-red-500">{errors.confirmPassword.message}</p>
-          )}
-        </div>
+        <div className="space-y-2 relative">
+  <Label htmlFor="password">Password</Label>
+  <Input
+    id="password"
+    type={showPassword ? 'text' : 'password'}
+    autoComplete="new-password"
+    disabled={isLoading}
+    {...register('password')}
+    className="pr-10"
+  />
+  <button
+    type="button"
+    onClick={() => setShowPassword((prev) => !prev)}
+    className="absolute right-2 top-9 text-gray-500 hover:text-gray-700"
+    tabIndex={-1}
+  >
+    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+  </button>
+  {errors.password && (
+    <p className="text-sm text-red-500">{errors.password.message}</p>
+  )}
+</div>
+
+<div className="space-y-2 relative">
+  <Label htmlFor="confirmPassword">Confirm Password</Label>
+  <Input
+    id="confirmPassword"
+    type={showConfirmPassword ? 'text' : 'password'}
+    autoComplete="new-password"
+    disabled={isLoading}
+    {...register('confirmPassword')}
+    className="pr-10"
+  />
+  <button
+    type="button"
+    onClick={() => setShowConfirmPassword((prev) => !prev)}
+    className="absolute right-2 top-9 text-gray-500 hover:text-gray-700"
+    tabIndex={-1}
+  >
+    {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+  </button>
+  {errors.confirmPassword && (
+    <p className="text-sm text-red-500">{errors.confirmPassword.message}</p>
+  )}
+</div>
+
         {selectedRole === 'collaborator' && (
           <div className="space-y-2">
             <Label htmlFor="owner_whats_app_number">Owner WhatsApp Number</Label>

@@ -180,6 +180,12 @@ export default function SessionCard({
               Session ID: {session.id.toString().slice(0, 8)}...
             </p>
           </div>
+          <div className="text-sm text-gray-500">
+            <p className="flex items-center gap-1">
+              <MessageSquare className="h-4 w-4" />
+              Created by: {session.user?.full_name}
+            </p>
+          </div>
         </CardContent>
         <CardFooter className="bg-gray-50 p-3">
           <div className="flex w-full items-center justify-between">
