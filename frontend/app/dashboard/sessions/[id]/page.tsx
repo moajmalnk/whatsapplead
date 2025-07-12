@@ -6,10 +6,10 @@ import { createMessageStream, getAllMessages } from '@/lib/api';
 import Header from '@/components/dashboard/Header';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useParams } from 'next/navigation';
 import { ConversationSidebar } from './ConversationSidebar';
 import { ChatArea } from './ChatArea';
 import { ImageModal } from './ImageModal';
+import { useSearchParams, useParams } from 'next/navigation';
 
 // Message interface based on your data structure
 interface Message {
@@ -45,7 +45,9 @@ interface ChatConversation {
 export default function SessionChatsPage() {
   const params = useParams();
   const sessionId = String(params.id);
-  const { token } = useAuth();
+  const { user,token } = useAuth();
+  const searchParams = useSearchParams();
+  const sessionName = searchParams.get('name') || 'Session';
   const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -56,6 +58,7 @@ export default function SessionChatsPage() {
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
   const [modalImage, setModalImage] = useState<string | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
+  
 
   useEffect(() => {
     if (token && sessionId) {
@@ -325,7 +328,7 @@ export default function SessionChatsPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Header title="Chat Sessions" />
+      <Header title={sessionName} />
       
       <main className="flex flex-1 overflow-hidden relative">
         <ConversationSidebar

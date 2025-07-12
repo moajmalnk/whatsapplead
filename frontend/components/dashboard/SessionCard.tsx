@@ -106,7 +106,7 @@ export default function SessionCard({
       <Card className="overflow-hidden transition-all hover:shadow-md">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-xl">{session.name}</CardTitle>
+            <CardTitle className="text-xl">{session.user?.full_name}</CardTitle>
             {isOwner && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -118,7 +118,7 @@ export default function SessionCard({
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem asChild>
                     {/* <Link href={buildSessionUrl(session.id, session.name, token!)}> */}
-                    <Link href={`/dashboard/sessions/${session.id}`}>
+                    <Link href={`/dashboard/sessions/${session.id}?name=${encodeURIComponent(session.user?.full_name)}`}>
                       View Details
                     </Link>
                   </DropdownMenuItem>
@@ -206,7 +206,7 @@ export default function SessionCard({
                 className="w-full"
                 asChild
               >
-                <Link href={`/dashboard/sessions/${session.id}`}>
+                <Link href={`/dashboard/sessions/${session.id}?name=${encodeURIComponent(session.user?.full_name)}`}>
                   View Details
                 </Link>
               </Button>
